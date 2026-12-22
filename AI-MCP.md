@@ -87,13 +87,14 @@ python query.py --id stage:153394 --layout 1 --x 3 --y 6
 python query.py "古怪钩爪" --type stage --period 76 --difficulty SSS
 python query.py --id character:awakener-0063 --section dimensional_image
 python query.py --id character:awakener-0063 --section animation
+python query.py --id character:awakener-0060 --section animation
 python query.py "迷宫陷阱" --type pvp_kit
 python query.py --id pvp_kit:agrippa --section pvp
 ```
 
 - `initial_relics` 给出本关实际的造物编号、条目 ID、变体 ID、名称、品质和效果。相同波次的不同难度可能有不同造物。关卡节点查询也会携带这组数据，默认守密人等级为 100。
 - `dimensional_image` 是当前唤醒体的专属造物。角色的 `details.dimensional_image_id` 可直接关联造物记录。
-- `animation` 中的 `viewer.actions` 是角色动作名，额外外观或形态见 `viewer.alternate.actions`。媒体路径按图鉴根目录解析，能否播放取决于本地资源。
+- `animation` 中的 `viewer.actions` 是角色动作名，额外外观或形态见 `viewer.alternate.actions`。`viewer.archive` 指向当前角色的静态动作分片。`local_videos` 的 `src` 是相对图鉴根目录的 MP4 路径，`label` 是演出名称。同一视频可以关联不同角色。
 - `pvp` 返回相位对弈记录。每条的 `details.traphase_cards` 含中文牌名、源名称、费用、费用单位、张数和效果。数值中的 X 沿用来源的变量，算力费用为 X 时以消耗量为准。请勿用常规战斗数值代替。
 
 ## 本地 MCP 服务

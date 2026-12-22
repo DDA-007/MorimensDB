@@ -1,15 +1,11 @@
 /.workbench/
 /data/
-/assets/images/
-/assets/videos/
-/viewer/pages/
 /node_modules/
 __pycache__/
 *.py[cod]
 *.zip
 *.har
 *.sqlite*
-*.mp4
 .env
 .env.*
 *.log

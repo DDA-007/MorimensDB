@@ -15,7 +15,7 @@
 
 ## 使用
 
-从 [GitHub Pages](https://dda-007.github.io/MorimensDB/) 浏览，也可以下载仓库并直接打开 `index.html`。文字、数值、地图、收藏和导出均支持离线。在线图片引用 [SKeyDB 公开仓库](https://github.com/dansa/SKeyDB) 的同版资源。可选的本地媒体包含图像、战斗动作与演出。
+浏览 [GitHub Pages](https://dda-007.github.io/MorimensDB/)，也可以[下载完整项目](https://github.com/DDA-007/MorimensDB/archive/refs/heads/main.zip)，解压后直接打开 `index.html`。角色、命轮、地图、战斗小人和游戏演出全部随仓库提供，支持断网使用。
 
 - `/` 聚焦搜索，`Enter` 打开第一个结果，方向键切换档案，`Esc` 返回。
 - 试试[第 76 期第三禁区的起始位置](https://dda-007.github.io/MorimensDB/#map/153394?layout=1&x=3&y=6)。同一格的多个候选都会列出，地址栏保留布局、位置或分支。
@@ -24,11 +24,11 @@
 
 ## 战斗动作与游戏演出
 
-仓库提供播放器、67 套外观与形态的 867 条动作索引、演出关联和本地媒体工具。客户端视频、第三方动作存档与运行时不随仓库分发。持有匹配版本的本地媒体包时，在页面底部选择「本地媒体」，或在角色页选择「战斗动作」，载入 `MorimensDB-Media.zip`。文件由浏览器在本地验证和保存。清除站点数据或使用「移除本地媒体」可移除这份副本。
+- 打开[神王·图鲁](https://dda-007.github.io/MorimensDB/#character/awakener-0063)，战斗小人会自动播放。点击小人放大，左右键切换动作，空格暂停，`Esc` 返回。小窗保持同一外观的比例，大图按当前动作的完整范围取景。
+- 打开[卡拉布](https://dda-007.github.io/MorimensDB/#character/awakener-0060)，立绘下会直接播放活动立绘。用左右按钮切换活动入场和战斗特效，点击画面放大。角色列表中的「演出集」可连续浏览全部 20 个片段。
+- 收录 63 名角色、67 套外观和形态、867 个动作。15 名角色有演出，拉蒙娜的两个形态共用一段视频，共 19 个独立 MP4。浏览器需支持 WebGL、gzip 解压和 H.264 播放。
 
-载入后打开角色即可自动播放。点击小人进入大图，按每个动作的完整范围观看。左右键切换，空格暂停，`Esc` 回到固定比例的小窗。演出集可切换 15 个角色的 20 段 MP4。
-
-已有相应使用权的本地资料可放在 `assets/images/`、`viewer/pages/`、`assets/videos/`。`local_media.py` 只读取角色关联的可直接播放的文件，`media_pack.py` 将现有内容打成标准 ZIP。网页只接收与 `content/media.js` 的版本摘要、大小和文件偏移一致的资源包。仅有游戏安装目录不能生成动作存档。
+角色页只读取当前角色的 `viewer/pages/` 动作文件和当前演出。图片存放于 `assets/images/`，小图标按类别分组存放于 `content/icons/`，对应表见 `content/icon-index.js`。所有资源均通过站内相对路径加载。打开来源链接会访问相应资料站。
 
 ## 本地 AI 与开发
 
@@ -38,15 +38,16 @@ Python 3.10 或更高版本即可重建 SQLite、JSON 与 JSONL，不需要数�
 python -B -X utf8 build.py
 python query.py "神王图鲁" --type character
 python query.py --id character:awakener-0063 --section dimensional_image
+python query.py --id character:awakener-0060 --section animation
 python query.py --id stage:153394 --section initial_relics
 python query.py --id stage:153394 --layout 1 --x 3 --y 6
 ```
 
-详见 [CLI、SQL 和只读 MCP 接口](AI-MCP.md)。网站采用静态文件和相对路径，可直接部署在项目子目录。`viewer/frame.js` 与样式修改后可用 `python viewer/build_frame.py` 重建隔离阅读器。
+详见 [CLI、SQL 和只读 MCP 接口](AI-MCP.md)。网站采用静态文件和相对路径，可直接部署在项目子目录。`viewer/frame.js` 与样式修改后可用 `python viewer/build_frame.py` 重建独立播放页。
 
 ## 来源与许可
 
 - 本项目原创代码按 [MIT + NO CLAUDE 1.0](LICENSE) 公开，标识为 `LicenseRef-MITNC-1.0`。条款包含特定对象排除条件，适用范围见[许可原文](https://github.com/the-shop/mitnc/blob/main/LICENSE)。
 - Contains SKeyDB community data/content for Morimens, created by dansa and SKeyDB contributors. [SKeyDB](https://github.com/dansa/SKeyDB) · [社区资料许可](viewer/notices/DATA-LICENSE.md) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。本项目转换了数据结构，校订中文，计算等级效果，并补充了搜索与关联。社区数据及其改编继续遵守原许可。
 - [忘却前夜中文维基](https://morimens.huijiwiki.com/wiki/官方网站)提供中文名、术语和怪物参考。中文对照参考 [Morimens Localizations](https://github.com/BIAVGit/Morimens-Localizations)，地图参考[青灯不弈](https://qingdengbuyi.top/morimens-tools.html#zones)，对弈资料参考 [Kaiden.gg](https://www.kaiden.gg/morimens/traphase/)。每条档案另保留出处。
-- 本项目为独立的非商业社区图鉴。游戏文字、美术和演出归原权利人所有。第三方授权见[素材说明](viewer/notices/ASSET-NOTICE.md)、[SKeyDB 许可](viewer/notices/LICENSE.md)和 [Spine 运行时说明](viewer/notices/spine-runtimes-4.1.23.txt)。代码许可不改变这些材料的权利归属及适用条款。
+- 本项目为独立的非商业社区图鉴。游戏文字、美术和演出归原权利人所有。动作数据按角色整理自 SKeyDB 的公开查看器，移除了编辑器路径和外站页面。演出来自游戏客户端，未重新编码。播放器的动作取景参考 [SKeyDB 渲染代码](https://github.com/dansa/SKeyDB/tree/299ed705c2945bb8a625a5dfb70ffa6077da7142/src/features/database/sprite/runtime)，保留其 [MIT 许可](viewer/notices/LICENSES/MIT.txt)。第三方许可见[素材说明](viewer/notices/ASSET-NOTICE.md)、[SKeyDB 许可](viewer/notices/LICENSE.md)和 [Spine 运行时说明](viewer/notices/spine-runtimes-4.1.23.txt)。代码许可不改变这些材料的权利归属及适用条款。

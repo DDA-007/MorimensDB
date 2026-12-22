@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file: 'self' blob: 'nonce-bW9yaW1lbnMtbG9jYWw='; style-src file: 'self' blob: 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob: data:; frame-src 'none'; media-src blob: data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <title>战斗动作</title>
 <link rel="stylesheet" href="frame.css">
-<script defer src="frame.js"></script>
 </head>
-<body><div id="root"></div></body>
+<body><canvas class="sprite-stage-figure" aria-label="战斗小人"></canvas>
+<script defer src="spine-webgl.min.js"></script>
+<script defer src="frame.js"></script>
+</body>
 </html>

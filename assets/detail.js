@@ -17,7 +17,7 @@ const primaryNames=['constitution','attack','defense'];
 function artPath(r){return form&&r.details.forms?r.details.forms.alternatives[0].image:r.image?.path}
 function tiny(r){
  const art=r.details.portrait||r.image?.path;
- return `<a class="tiny tiny-${r.type}" href="${route(r)}">${art?`<img loading="lazy" alt="" src="${esc(art)}">`:icon(subjectIcon(r))}<span>${esc(r.name)}<small>${esc([r.rarity,r.details.main_stat||r.role].filter(Boolean).join(' · '))}</small></span>${icon('right',16)}</a>`
+ return `<a class="tiny tiny-${r.type}" href="${route(r)}">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r))}<span>${esc(r.name)}<small>${esc([r.rarity,r.details.main_stat||r.role].filter(Boolean).join(' · '))}</small></span>${icon('right',16)}</a>`
 }
 function ctr(label,values,val,op,show=v=>v){
  return `<div class="seg" role="group" aria-label="${esc(label)}">${values.map(n=>`<button data-op="${op}" data-value="${n}" aria-pressed="${n===val}">${esc(show(n))}</button>`).join('')}</div>`
@@ -30,12 +30,78 @@ function levelSelect(){
  return `<div class="level-select"><span>技能等级</span>${ctr('技能等级',[1,2,3,4,5,6],level,'level')}</div>`
 }
 function displayName(r){return (form&&r.details.forms?.alternatives[0].name_zh)||r.name}
+let disposeMoviePreview=()=>{};
+function moviePreview(r){
+ const clips=window.MORIMENS_GAME_MOVIES?.[r.id];
+ if(!clips?.length)return '';
+ const nav=clips.length>1?`<button data-preview="prev" title="上一段" aria-label="上一段演出">${icon('left',15)}</button><span class="film-counter">1 / ${clips.length}</span><button data-preview="next" title="下一段" aria-label="下一段演出">${icon('right',15)}</button>`:'';
+ return `<section class="film-preview" aria-label="游戏演出">
+  <button class="film-open" data-action="game-video" aria-label="放大观看${esc(clips[0].label)}">
+   <video muted loop autoplay playsinline preload="metadata" src="${esc(clips[0].src)}" aria-hidden="true"></video>
+   <span class="film-zoom">${icon('zoom',15)}</span>
+  </button>
+  <div class="film-strip"><button data-preview="play" aria-label="暂停演出" title="暂停演出">${icon('pause',14)}</button><span class="film-title">${esc(clips[0].label)}</span>${nav}</div>
+ </section>`
+}
+function watchMoviePreview(r){
+ disposeMoviePreview();
+ const box=$('.film-preview');
+ if(!box)return;
+ const clips=window.MORIMENS_GAME_MOVIES[r.id],video=$('video',box),open=$('.film-open',box),toggle=$('[data-preview=play]',box);
+ let index=0,paused=false,inView=true,failed=false;
+ const refresh=()=>{
+  const key=failed?'reset':paused?'play':'pause';
+  const label=failed?'重新加载演出':paused?'播放演出':'暂停演出';
+  toggle.title=label;toggle.setAttribute('aria-label',label);
+  toggle.innerHTML=icon(key,14);
+  $('.film-title',box).textContent=failed?'重新加载':clips[index].label;
+  box.classList.toggle('unavailable',failed);
+ };
+ const sync=()=>{
+  if(!inView||document.hidden||modal.open||document.body.classList.contains('watching')||paused||failed||!box.isConnected){
+   video.pause();return
+  }
+  video.play().catch(error=>{
+   if(error.name==='NotAllowedError'&&box.isConnected){paused=true;refresh()}
+  })
+ };
+ const show=n=>{
+  index=(n+clips.length)%clips.length;
+  failed=paused=false;refresh();
+  if(clips.length>1)$('.film-counter',box).textContent=`${index+1} / ${clips.length}`;
+  open.dataset.index=String(index);
+  open.setAttribute('aria-label','放大观看'+clips[index].label);
+  video.src=clips[index].src;sync()
+ };
+ video.muted=true;
+ video.onerror=()=>{failed=true;refresh()};
+ box.addEventListener('click',event=>{
+  const op=event.target.closest('[data-preview]')?.dataset.preview;
+  if(!op)return;
+  event.stopPropagation();
+  if(op==='play'&&!failed){paused=!paused;refresh();sync();return}
+  show(index+(op==='prev'?-1:op==='next'?1:0))
+ });
+ const view=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;sync()});
+ view.observe(box);
+ const overlay=new MutationObserver(sync);
+ overlay.observe(modal,{attributes:true,attributeFilter:['open']});
+ overlay.observe(document.body,{attributes:true,attributeFilter:['class']});
+ document.addEventListener('visibilitychange',sync);
+ disposeMoviePreview=()=>{
+  view.disconnect();overlay.disconnect();document.removeEventListener('visibilitychange',sync);
+  video.onerror=null;video.pause();video.removeAttribute('src');video.load();
+  disposeMoviePreview=()=>{}
+ };
+ sync()
+}
+
 function sidePanel(r){
  const art=artPath(r),name=esc(displayName(r));
  const links=r.type==='character'?linked(r,'wheel'):r.type==='wheel'?linked(r,'character'):[];
  const movies=(r.animations||[]).filter(a=>a.kind==='local');
- const actions=(window.MORIMENS_GAME_MOVIES?.[r.id]?.length?btn('game-video','游戏演出','eye'):'')+(movies.length?btn('motion','动作','play'):'');
- return `<aside class="portrait">${art?`<button class="large-art ${r.type}" data-action="zoom" aria-label="放大${name}图片"><img src="${esc(art)}" alt="${name}"><span class="frame"></span><span class="zoom">${icon('zoom',17)}</span></button>`:''}
+ const actions=moviePreview(r)+(movies.length?btn('motion','动作','play'):'');
+ return `<aside class="portrait">${art?`<button class="large-art ${r.type}" data-action="zoom" aria-label="放大${name}图片"><img ${imageAttrs(art)} alt="${name}"><span class="frame"></span><span class="zoom">${icon('zoom',17)}</span></button>`:''}
  ${actions?`<div class="media-actions">${actions}</div>`:''}
  ${links.length?`<section class="relations">${subHead(r.type==='character'?'关联命轮':'关联唤醒体')}${links.map(tiny).join('')}</section>`:''}</aside>`;
 }
@@ -59,7 +125,7 @@ function renderDetail(r,tab,subtab=''){
  <div class="arrows"><button data-action="prev" aria-label="上一项" title="${esc(listing[i-1]?.name)}" ${i<=0?'disabled':''}>${icon('left')}</button><span>${i+1} / ${listing.length}</span><button data-action="next" aria-label="下一项" title="${esc(listing[i+1]?.name)}" ${i+1>=listing.length?'disabled':''}>${icon('right')}</button></div></div>
  <div class="actions">${starBtn(r,true)}${special?btn('compare','对比','compare'):''}${btn('copy','复制资料','copy')}${btn('export','导出','download')}</div></div>
  <div class="d-layout ${special?'':'secondary'} ${r.image?.path?'':'no-art'}">${sidePanel(r)}<section class="d-main"><div class="detail-heading">${detailName(r)}${spritePanel(r,form,previous)}</div><div id="tabs"></div><div id="chapter"></div><div class="detail-foot">${btn('sources','查看资料来源','book','quiet')}<small>国际服　/　${db.generated_at}</small></div></section></div></div>`;
- watchFigure(previous,r,form);switchTab((form&&subtab)||tab||'');
+ watchFigure(previous,r,form);watchMoviePreview(r);switchTab((form&&subtab)||tab||'');
 }
 function switchTab(tab){
  const r=active;
@@ -94,7 +160,7 @@ function dimensionalImage(r){
  const item=lookup(r.details.dimensional_image_id);
  if(!item)return '';
  const v=item.details.variants[0];
- return `<a href="${route(item)}" class="dimensional">${item.image?.path?`<img src="${esc(item.image.path)}" alt="">`:icon('relic',42)}<div><h3>${esc(item.name)}<span>专属造物</span></h3><p>${esc(gearText(v))}</p></div>${icon('right',17)}</a>`
+ return `<a href="${route(item)}" class="dimensional">${item.image?.path?`<img ${imageAttrs(item.image.path)} alt="">`:icon('relic',42)}<div><h3>${esc(item.name)}<span>专属造物</span></h3><p>${esc(gearText(v))}</p></div>${icon('right',17)}</a>`
 }
 function skillDeck(r){
  const p=pve(r),basic=p.cards.filter(s=>['Strike','Defense'].includes(s.slot)),special=p.cards.filter(s=>!basic.includes(s));
@@ -142,7 +208,7 @@ function recommendedFor(r){
  if(!names.size)return '';
  return subHead('推荐搭配')+`<div class="deck use-by">${[...names].map(([id,labels])=>{
   const c=lookup(id);
-  return `<a class="tiny" href="${route(c)}/builds"><img alt="" loading="lazy" src="${c.details.portrait}"><span>${esc(c.name)}<small>${esc([...labels].join(' / '))}</small></span>${icon('right',16)}</a>`
+  return `<a class="tiny" href="${route(c)}/builds"><img alt="" loading="lazy" ${imageAttrs(c.details.portrait)}><span>${esc(c.name)}<small>${esc([...labels].join(' / '))}</small></span>${icon('right',16)}</a>`
  }).join('')}</div>`
 }
 function formPanel(r){
@@ -195,7 +261,7 @@ function pvpPanel(r){
   const unit=c.cost_unit||(c.count>1?'张':'变牌');
   return `<article class="traphase-card ${c.kind==='狂气爆发'?'exalt':''}"><div class="t-cost"><b>${esc(charge)}</b>${esc(unit)}</div><div><h4>${esc(c.name_zh)}<small>${esc(c.kind)}</small></h4><p class="effect">${esc(c.effect).replace(/([+-]?\d+%?|\bX\b)/g,'<em>$1</em>')}</p></div></article>`
  }).join('');
- return subHead('相位对弈')+`<div class="traphase-hero">${d.portrait?`<img src="${esc(d.portrait)}" alt="">`:icon(subjectIcon(row),42)}<div><h4>${esc(actor.name)}</h4><span>${icon(subjectIcon(row),16)}${esc(d.traphase_role)}</span><span>${icon('heart',16)}生命值 ${num(d.traphase_hp)}</span></div></div><p class="reading">${esc(row.summary)}</p>`+subHead('对弈卡组')+`<div class="traphase-list">${cards}</div>`
+ return subHead('相位对弈')+`<div class="traphase-hero">${d.portrait?`<img ${imageAttrs(d.portrait)} alt="">`:icon(subjectIcon(row),42)}<div><h4>${esc(actor.name)}</h4><span>${icon(subjectIcon(row),16)}${esc(d.traphase_role)}</span><span>${icon('heart',16)}生命值 ${num(d.traphase_hp)}</span></div></div><p class="reading">${esc(row.summary)}</p>`+subHead('对弈卡组')+`<div class="traphase-list">${cards}</div>`
 }
 
 
@@ -233,7 +299,7 @@ function otherPanel(r){
  if(['posse','relic'].includes(r.type))return gearPanel(r);
  const d=r.details,links=r.related_ids.map(lookup).filter(Boolean);
  if(r.type==='covenant')return subHead('密契套装效果')+`<div class="set-grid">${d.sets.map(s=>`<article class="skill"><h4>${s.count} 件套</h4><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>${subHead('获取方式')}<p class="reading">${esc(d.availability)}</p>${recommendedFor(r)}`;
- if(r.type==='orison')return subHead('刻印效果')+`<div class="set-grid">${variantOrder(d.variants).map(s=>`<article class="skill" data-variant="${s.id}" ${focusVariant===s.id?'aria-current="true"':''}><header><img class="rune" alt="" src="${s.image}"><h4>${esc(s.tier)} · ${esc(r.name)}</h4></header><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>`;
+ if(r.type==='orison')return subHead('刻印效果')+`<div class="set-grid">${variantOrder(d.variants).map(s=>`<article class="skill" data-variant="${s.id}" ${focusVariant===s.id?'aria-current="true"':''}><header><img class="rune" alt="" ${imageAttrs(s.image)}><h4>${esc(s.tier)} · ${esc(r.name)}</h4></header><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>`;
  if(r.type==='enemy'&&d.map_encounters)return subHead('怪物档案')+`<dl class="datum-grid">${panel('阶层',d['阶层'])}${panel('类型',d['怪物类型'])}</dl>`+encounterPanel(r);
  const trans={opponent_type:'对手',match_format:'对局形式',rulesets:'规则',competition_form:'比赛形式',lineup_selection:'阵容选择',relic_type_en:'分类',variant_count:'变体数量',mode:'玩法',unlock:'解锁'};
  const facts=Object.entries(d).filter(([k,v])=>(trans[k]||/[\u4e00-\u9fa5]/.test(k))&&v&&typeof v!=='object');
@@ -352,9 +418,9 @@ function detailClick(el,event){
  switch(a){
   case 'prev':shiftRecord(-1);break;
   case 'next':shiftRecord(1);break;
-  case 'game-video':playGameVideo(0);break;
-  case 'zoom':popup(displayName(r),`<img class="full-image" src="${esc(artPath(r))}" alt="${esc(displayName(r))}">`,'image-view');break;
-  case 'motion':popup(r.name+' · 动作',r.animations.filter(a=>a.kind==='local').map(m=>`<h4>${esc(m.variant_label)}</h4>${/\.webm$|\.mp4$/i.test(m.path)?`<video controls loop muted src="${esc(m.path)}"></video>`:`<img src="${esc(m.path)}" alt="${esc(m.variant_label)}">`}`).join(''),'wide');break;
+  case 'game-video':playGameVideo(Number(d.index||0));break;
+  case 'zoom':popup(displayName(r),`<img class="full-image" ${imageAttrs(artPath(r))} alt="${esc(displayName(r))}">`,'image-view');break;
+  case 'motion':popup(r.name+' · 动作',r.animations.filter(a=>a.kind==='local').map(m=>`<h4>${esc(m.variant_label)}</h4>${/\.webm$|\.mp4$/i.test(m.path)?`<video controls loop muted src="${esc(m.path)}"></video>`:`<img ${imageAttrs(m.path)} alt="${esc(m.variant_label)}">`}`).join(''),'wide');break;
   case 'copy':copyText(dataForCopy(r));break;
   case 'copyBudget':copyText(materialText(r));break;
   case 'export':saveJson(r.name,r);break;
@@ -393,7 +459,7 @@ function openReel(index=0){
  const item=movieReel[index];
  const option=choice('movie-choice','选择演出',movieReel.map((m,i)=>[String(i),m.actor.name+' · '+m.label]),String(index));
  const step=(offset,title,glyph)=>`<button class="btn" aria-label="${title}" data-reel="${index+offset}">${icon(glyph,18)}</button>`;
- popup('演出集',`<div class="reel-controls">${step(-1,'上一段','left')}${option}${step(1,'下一段','right')}<small>${index+1} / ${movieReel.length}</small></div><div class="movie-box"><video controls autoplay muted loop playsinline preload="auto" aria-label="${esc(item.actor.name+' · '+item.label)}" src="${esc(item.src)}"></video></div><div class="reel-foot"><a href="${route(item.actor)}">${esc(item.actor.name)} ${icon('right',14)}</a><a download href="${esc(item.src)}">${icon('download',15)}保存片段</a></div>`,'movie-view reel');
+ popup('演出集',`<div class="reel-controls">${step(-1,'上一段','left')}${option}${step(1,'下一段','right')}<small>${index+1} / ${movieReel.length}</small></div><div class="movie-box"><video controls autoplay muted loop playsinline preload="auto" aria-label="${esc(item.actor.name+' · '+item.label)}" src="${esc(item.src)}"></video></div><div class="reel-foot"><a href="${route(item.actor)}">${esc(item.actor.name)} ${icon('right',14)}</a><a download="${esc(item.actor.name+'-'+item.label+'.mp4')}" href="${esc(item.src)}">${icon('download',15)}保存片段</a></div>`,'movie-view reel');
  $('#movie-choice').onchange=e=>{e.stopPropagation();openReel(Number(e.target.value));$('#movie-choice').focus()};
  $('.movie-box video').onerror=e=>{if(e.target.isConnected)e.target.parentElement.innerHTML='<p class="reading">这段演出暂时无法播放。</p>'}
 }

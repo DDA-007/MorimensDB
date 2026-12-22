@@ -239,7 +239,7 @@ function stageHeading(){
 }
 function initialArt(item){
  const path=byId.get(item.id)?.image?.path;
- return path?`<img src="${esc(path)}" alt="">`:icon('wheel',30)
+ return path?`<img ${imageAttrs(path)} alt="">`:icon('wheel',30)
 }
 function initialStrip(s){
  if(!s.initial_relics?.length)return '';
@@ -353,7 +353,7 @@ function enemyStats(m){
  return {level:chosen[0],hp:Math.round(chosen[1]*m.hp),attack:Math.round(chosen[2]*m.attack),defense:m.defense==null?null:Math.round(chosen[3]*m.defense)}
 }
 function enemyFace(m){
- return m.image?`<img src="${m.image}" loading="lazy" alt="">`:icon(m.grade==='Boss'?'boss':'attack',25)
+ return m.image?`<img ${imageAttrs(m.image)} loading="lazy" alt="">`:icon(m.grade==='Boss'?'boss':'attack',25)
 }
 function enemyPopup(id){
  const m=atlas.enemies[id],stats=enemyStats(m);

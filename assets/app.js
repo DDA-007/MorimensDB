@@ -80,10 +80,10 @@ function card(r,mode){
  const subtitle=[r.realm==='无'?'':r.realm,tag].filter(Boolean).join(' · ');
  if(mode==='list'||!hero&&!wheel){
   const details=hero?d.pve_profile.stats.level_snapshots.find(v=>v.level===60).community_default_primary:null;
-  return `<article class="row-card ${r.type}"><a href="${resultRoute(r)}"><div class="row-art">${picture?`<img loading="lazy" alt="" src="${picture}">`:icon('book',25)}</div><div class="row-title"><h3>${esc(r.name)}</h3><small>${esc(d.name_en!==r.name&&d.name_en?d.name_en:types[r.type])}</small></div><div class="row-label">${r.rarity?`<strong>${esc(r.rarity)}</strong>`:''}${esc(subtitle)}</div>${details?`<div class="row-stats">${['constitution','attack','defense'].map((k,i)=>`<span title="Lv.60 ${['体质','攻击','防御'][i]}">${icon(['heart','attack','shield'][i],16)} ${num(details[k])}</span>`).join('')}</div>`:`<p>${esc(r.summary||d.description_en||d.owner?.join(' / ')||'')}</p>`}${icon('right',18)}</a>${starBtn(r)}</article>`;
+  return `<article class="row-card ${r.type}"><a href="${resultRoute(r)}"><div class="row-art">${picture?`<img loading="lazy" alt="" ${imageAttrs(picture)}>`:icon('book',25)}</div><div class="row-title"><h3>${esc(r.name)}</h3><small>${esc(d.name_en!==r.name&&d.name_en?d.name_en:types[r.type])}</small></div><div class="row-label">${r.rarity?`<strong>${esc(r.rarity)}</strong>`:''}${esc(subtitle)}</div>${details?`<div class="row-stats">${['constitution','attack','defense'].map((k,i)=>`<span title="Lv.60 ${['体质','攻击','防御'][i]}">${icon(['heart','attack','shield'][i],16)} ${num(details[k])}</span>`).join('')}</div>`:`<p>${esc(r.summary||d.description_en||d.owner?.join(' / ')||'')}</p>`}${icon('right',18)}</a>${starBtn(r)}</article>`;
  }
  return `<article class="card ${r.type} ${r.rarity==='本源'?'origin':''}">
- <a href="${resultRoute(r)}" aria-label="查看${esc(r.name)}"><img class="cover" loading="lazy" src="${picture}" alt=""><div class="veil"></div><span class="frame"></span><span class="rank">${esc(r.rarity)}</span>
+ <a href="${resultRoute(r)}" aria-label="查看${esc(r.name)}"><img class="cover" loading="lazy" ${imageAttrs(picture)} alt=""><div class="veil"></div><span class="frame"></span><span class="rank">${esc(r.rarity)}</span>
  <div class="caption"><h3>${esc(r.name)}</h3><div class="desc">${sigil(realm)}<span>${esc(r.realm)}</span><i></i><span>${esc(tag)}</span></div></div></a>${starBtn(r)}</article>`
 }
 function renderResults(){
@@ -105,6 +105,7 @@ function navigate(){
  const prev=active;
  const oldScreen=screen;
  let segment=parts[1]||'';try{segment=decodeURIComponent(segment)}catch{segment=''}
+ disposeMoviePreview();
  active=lookup(t+':'+segment)||null;
  if(t==='map')active=null;
  if(!prev&&collections.includes(oldScreen))browseY.set(oldScreen,window.scrollY);

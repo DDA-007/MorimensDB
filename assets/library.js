@@ -80,7 +80,7 @@ function libraryRow(r){
  if(chosen&&version)text=version.effect;
  const name=pvp?lookup(d.character_id).name:r.name;
  const meta=pvp?`<span class="kit-role">${icon(subjectIcon(r),15)}${esc(r.role)}</span><span class="kit-hp">${icon('heart',14)}${num(d.traphase_hp)}</span>`:esc(label);
- return `<article class="row-card library-card ${r.type}" ${pvp?'data-position="'+r.role+'"':''}><a href="${route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(r.name)}"><div class="row-art">${art?`<img loading="lazy" alt="" src="${esc(art)}">`:icon(subjectIcon(r),30)}</div>
+ return `<article class="row-card library-card ${r.type}" ${pvp?'data-position="'+r.role+'"':''}><a href="${route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(r.name)}"><div class="row-art">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r),30)}</div>
  <div class="row-title"><h3>${esc(name)}</h3><small>${meta}</small></div><div class="row-label">${esc(pvp?r.realm:d.name_en||types[r.type])}</div>
  <p>${esc(text)}</p>${icon('right',18)}</a>${starBtn(r)}</article>`
 }

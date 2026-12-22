@@ -81,3 +81,8 @@ function info(){
  <h3>资料库</h3><p>在造物里选择篇章和品质，或在钥令里按界域与角色查找。相位对弈支持按定位筛选，卡组详情标明算力、狂气和效果。</p>
  <h3>资料来源</h3><div class="credit-links">${link('https://morimens.huijiwiki.com/wiki/官方网站','忘却前夜中文维基')}${link('https://skeydb.com/','SKeyDB · dansa 与贡献者')}${link(db.coverage.localization,'Morimens Localizations')}${link('https://qingdengbuyi.top/morimens-tools.html#zones','青灯不弈')}${link('https://www.kaiden.gg/morimens/traphase/','Kaiden.gg')}</div></div>`)
 }
+
+function imageAttrs(path){
+ const attr=window.atlasParts?.art_index?.[path]?'data-art':'src';
+ return attr+'="'+esc(path)+'"'
+}

@@ -194,19 +194,6 @@ textarea{width:100%;min-height:250px;background:#070d12}
  .wheel-screen .facet .sigil{display:none}.wheel-screen .facet{padding-inline:4px}
 }
 
-button[data-action="media-pack"]{color:var(--gold);margin-right:14px}
-.media-box .btn{cursor:pointer}
-.action-source{align-self:center;flex-shrink:0}
 .loading #main{min-height:65vh;display:grid;place-items:center;color:var(--gold);font-family:var(--serif);letter-spacing:.18em}
 .loading #main::before{content:'正在翻开图鉴…'}
 .loading footer{visibility:hidden}
-@media(max-width:580px){
- .detail-heading:has(.action-source){flex-direction:column;align-items:flex-start;gap:12px}
- .detail-heading .action-source{align-self:flex-start;width:max-content;font-size:13px;padding:0 9px}
- button[data-action="media-pack"]{font-size:12px;margin-right:6px;white-space:nowrap}
-}
-
-
-html.loading{--tide:none}
-
-.action-tags{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.action-tags span{padding:4px 10px;color:var(--gold);font-size:13px;background:#16252d;border:1px solid var(--border);border-radius:4px}.media-box .ext{margin-left:14px;display:inline-flex;align-items:center;gap:6px;font-size:13px}

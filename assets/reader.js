@@ -1,13 +1,10 @@
 "use strict";
-// Portable web archive. The isolated frame cannot read the user's local files or preferences.
+// Each static file supplies a single compressed data record. Keep only the last two in memory.
 const archiveReader=(()=>{
  const pending=new Map(),latest=new Map();
  function readPart(name){
   if(latest.has(name))return Promise.resolve(latest.get(name));
-  if(window.readMediaPart)return window.readMediaPart(name).then(blob=>{
-   if(name==='shared')latest.set(name,blob);
-   return blob
-  });
+  if(!/^awakener-\d{4}$/.test(name))return Promise.reject(Error('无效角色'));
   if(pending.has(name))return pending.get(name).promise;
   const script=document.createElement('script');
   const entry={script};
@@ -23,7 +20,8 @@ const archiveReader=(()=>{
  window.readArchivePart=blob=>{
   const script=document.currentScript,key=script?.dataset.archivePart,request=pending.get(key);
   if(!request||script!==request.script||typeof blob!=='string')return;
-  if(key==='shared')latest.set(key,blob);
+  latest.set(key,blob);
+  while(latest.size>2)latest.delete(latest.keys().next().value);
   request.resolve(blob);
   pending.delete(key)
  };
@@ -40,7 +38,7 @@ const archiveReader=(()=>{
    // Older browser builds may recreate a moved iframe. A fresh page is always safe.
    setTimeout(()=>{
     if(frame.isConnected&&frame.dataset.archive===name&&!frame.closest('.figure')?.classList.contains('ready'))frame.src='viewer/frame.html'
-   },delivered?1500:0)
+   },delivered?8000:0)
   }
  }
  window.addEventListener('message',async event=>{
@@ -51,8 +49,8 @@ const archiveReader=(()=>{
   const msg=event.data;
   if(msg?.topic==='morimens-ready'){
    try{
-    const [shared,local]=await Promise.all([readPart('shared'),readPart(name)]);
-    if(frame.isConnected)send(frame,{topic:'open',name,shared,local,form:frame.dataset.form==='true'});
+    const local=await readPart(name);
+    if(frame.isConnected&&frame.dataset.archive===name)send(frame,{topic:'open',name,local,form:frame.dataset.form==='true'});
    }catch{frame.dispatchEvent(new CustomEvent('viewer-state',{detail:{error:true},bubbles:true}))}
   }
   if(msg?.topic==='morimens-state'&&msg.name===name)frame.dispatchEvent(new CustomEvent('viewer-state',{detail:msg,bubbles:true}));
@@ -63,13 +61,7 @@ const archiveReader=(()=>{
 
 icons.pause='<path d="M8 5v14m8-14v14" stroke-width="3"/>';
 icons.skin='<path d="m8 3-6 4 2.5 5 2-1v10h11V11l2 1L22 7l-6-4c-1 5-7 5-8 0Z"/>';
-const motionNames={'Idle':'待机','Strike':'打击','Defense':'防御','Rouse':'灵知觉醒','Hit':'受击','Pursuit':'追击','Skill':'技能','Exalt':'狂气爆发','March In':'入场','Move':'移动','Back':'返回','Special':'特殊动作','Traphase Attack':'对弈打击','Traphase Defense':'对弈防御','Attack':'攻击','Dead':'退场','Death':'退场','Evade':'闪避','Win':'胜利','Transform':'变身','PVP Ex Skill':'对弈爆发','Exalt End':'爆发收尾','Exalt Loop':'爆发持续','Exalt Start':'爆发起手','Stand Up':'起身'};
-function clipLabel(text){
- if(text==='Exit')return '退场';
- if(/^Special \d+ start$/.test(text))return '特殊动作 '+text.split(' ')[1]+' · 起手';
- const name=text.replace(/\s+\d+(?:-\d+)?$/,'');
- return (motionNames[name]||name)+text.slice(name.length)
-}
+function clipLabel(text){return text}
 function preserveFigure(r){
  closeTheater(false);
  const old=$('.figure.ready iframe');
@@ -80,7 +72,7 @@ function preserveFigure(r){
 function spritePanel(r,alt,reuse){
  const id=r.id.split(':').at(-1),meta=r.details.sprite_viewer;
  if(!meta||!/^awakener-\d{4}$/.test(id))return '';
- if(meta.kind==='reference')return `<button class="btn action-source" data-action="media-pack">${icon('play',15)} 战斗动作 · ${alt&&meta.alternate?.clips||meta.clip_count}</button>`;
+
  const button=(key,label,glyph)=>`<button data-sprite="${key}" aria-label="${label}" title="${label}">${icon(glyph,16)}</button>`;
  return `<section class="figure" aria-label="${esc(displayName(r))}的战斗动作">
  <div class="stage-top"><span><small>战斗动作</small><strong>${esc(displayName(r))}</strong></span>${button('collapse','关闭大图','clear')}</div>
