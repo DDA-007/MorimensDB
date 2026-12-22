@@ -1,0 +1,355 @@
+"""Build the offline website data, AI JSONL and SQLite from data/catalog.json."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import datetime as dt
+import json
+from pathlib import Path
+import re
+import sqlite3
+import tempfile
+from urllib.parse import urlsplit
+from atlas_maps import attach_encounters, build_atlas, stage_document
+from equipment import browser_values
+from lookup_index import create_search_index
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data"
+SCHEMA_VERSION = 1
+ID_RE = re.compile(r"^[a-z][a-z0-9_-]*:[^\s:/?#]{1,160}$", re.I)
+TYPE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+MODE_SCOPES = ("pve", "pvp", "shared", "unknown")
+IMAGE_RE = re.compile(r"assets/images/(?:[a-z0-9_-]+/)*[a-z0-9][a-z0-9._-]*\.(?:avif|gif|jpe?g|png|svg|webp)", re.I)
+
+
+ANIMATION_RE = re.compile(r"assets/animations/(?:[a-z0-9_-]+/)*[a-z0-9][a-z0-9._-]*\.(?:gif|webp|mp4|webm)",re.I)
+
+def dumps(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def checked_date(value):
+    if not isinstance(value, str):
+        return False
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            dt.date.fromisoformat(value)
+            return True
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value):
+            return dt.datetime.fromisoformat(value.replace("Z", "+00:00")).tzinfo is not None
+        return False
+    except ValueError:
+        return False
+
+
+def checked_url(value):
+    if not isinstance(value, str) or any(char.isspace() for char in value):
+        return False
+    url = urlsplit(value)
+    return url.scheme == "https" and url.hostname and not url.username and not url.password
+
+
+def validate_motion(key, animation, modern=False):
+    if not isinstance(animation, dict):
+        raise ValueError(f"{key}: animation must be an object")
+    path = animation.get("path") or animation.get("local_path")
+    if path is not None and (not isinstance(path, str) or ".." in path or not ANIMATION_RE.fullmatch(path)):
+        raise ValueError(f"{key}: invalid local animation path")
+    if not checked_url(animation.get("source_url") or animation.get("url")):
+        raise ValueError(f"{key}: animation needs a valid source")
+    if animation.get("accessed_at") and not checked_date(animation["accessed_at"]):
+        raise ValueError(f"{key}: invalid animation source date")
+    if modern:
+        if animation.get("kind") not in ("local","reference") or bool(path)!=(animation.get("kind")=="local"):
+            raise ValueError(f"{key}: local animation requires path; reference does not")
+        for field in ("key","variant_label","source_title","credit"):
+            if not isinstance(animation.get(field),str) or not animation[field].strip():
+                raise ValueError(f"{key}: animation needs {field}")
+        if animation.get("variant_kind") not in ("base","skin","form"):
+            raise ValueError(f"{key}: invalid animation variant")
+        if animation.get("content_kind") not in ("in_game_2d_portrait","in_game_sprite"):
+            raise ValueError(f"{key}: only original in-game motion is accepted")
+        if not checked_date(animation.get("accessed_at")):
+            raise ValueError(f"{key}: animation needs evidence date")
+        if path and (not animation.get("license") or not isinstance(animation.get("sha256"),str)
+                     or not re.fullmatch(r"[0-9a-f]{64}",animation["sha256"])):
+            raise ValueError(f"{key}: local animation needs use-rights note and file SHA-256")
+
+
+def load_catalog(path):
+    cat = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(cat, dict) or cat.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("catalog.json schema_version must be 1")
+    if cat.get("generated_at") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T[0-9:.+\-]+Z?)?", str(cat["generated_at"])):
+        raise ValueError("generated_at must be an ISO date or timestamp")
+    if not isinstance(cat.get("records"), list) or not cat["records"]:
+        raise ValueError("records must be a non-empty list")
+    ids = set()
+    for i, row in enumerate(cat["records"], 1):
+        if not isinstance(row, dict):
+            raise ValueError(f"record {i}: expected object")
+        key = row.get("id")
+        typ = row.get("type")
+        name = row.get("name")
+        if not isinstance(key, str) or not ID_RE.fullmatch(key):
+            raise ValueError(f"record {i}: missing/invalid id")
+        if key in ids:
+            raise ValueError(f"record {i}: duplicate id {key}")
+        ids.add(key)
+        if row.get("mode_scope", "unknown") not in MODE_SCOPES:
+            raise ValueError(f"{key}: mode_scope must be one of {MODE_SCOPES}")
+        if row.get("mode_note") is not None and not isinstance(row["mode_note"], str):
+            raise ValueError(f"{key}: mode_note must be text or null")
+        image = row.get("image")
+        if image is not None:
+            if not isinstance(image, dict):
+                raise ValueError(f"{key}: image record must be an object")
+            art_path = image.get("path") or image.get("local_path")
+            if art_path is not None and (not isinstance(art_path, str) or ".." in art_path or not IMAGE_RE.fullmatch(art_path)):
+                raise ValueError(f"{key}: local image must be a safe file under assets/images/")
+            image_url = image.get("source_url") or image.get("url")
+            if image_url and not checked_url(image_url):
+                raise ValueError(f"{key}: incompatible image source URL")
+            if not image_url and not art_path:
+                raise ValueError(f"{key}: image needs a vetted source link or local artwork")
+            if image.get("accessed_at") and not checked_date(image["accessed_at"]):
+                raise ValueError(f"{key}: invalid image source date")
+        animation = row.get("animation")
+        if animation is not None:
+            validate_motion(key,animation)
+        animations = row.get("animations")
+        if animations is not None:
+            if typ!="character" or not isinstance(animations,list):
+                raise ValueError(f"{key}: animations must be an array attached to a character")
+            for motion in animations:
+                validate_motion(key,motion,True)
+            if len({motion["key"] for motion in animations})!=len(animations):
+                raise ValueError(f"{key}: duplicate animation keys")
+        if not isinstance(typ, str) or not TYPE_RE.fullmatch(typ):
+            raise ValueError(f"{key}: missing/invalid type")
+        if not key.startswith(typ + ":"):
+            raise ValueError(f"{key}: ID prefix must match type")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{key}: missing name")
+        for field in ("rarity", "realm", "role", "summary"):
+            if row.get(field) is not None and not isinstance(row[field], str):
+                raise ValueError(f"{key}: {field} should be text or null")
+        for field in ("aliases", "related_ids"):
+            row.setdefault(field, [])
+            if (not isinstance(row[field], list)
+                or any(not isinstance(v, str) or not v.strip() for v in row[field])):
+                raise ValueError(f"{key}: {field} must be a list of nonempty strings")
+            row[field] = list(dict.fromkeys(row[field]))
+        row.setdefault("details", {})
+        if not isinstance(row["details"], dict):
+            raise ValueError(f"{key}: details must be an object")
+        if not isinstance(row.get("sources"), list) or not row["sources"]:
+            raise ValueError(f"{key}: at least one source is required")
+        for source in row["sources"]:
+            if not isinstance(source, dict) or not checked_url(source.get("url")):
+                raise ValueError(f"{key}: invalid HTTPS source URL")
+            for field in ("title", "site"):
+                if not isinstance(source.get(field), str) or not source[field].strip():
+                    raise ValueError(f"{key}: source needs nonempty {field}")
+            if not checked_date(source.get("accessed_at")):
+                raise ValueError(f"{key}: source accessed_at needs an ISO date or timezone-aware timestamp")
+    return cat
+
+
+def iter_skills(cat):
+    for row in cat["records"]:
+        if row["type"] != "character":
+            continue
+        detail = row["details"]
+        owner = dict(character_id=row["id"], character_name=row["name"])
+        profile = detail.get("pve_profile", {})
+        for group in ("cards", "exalts", "derived_cards", "talents", "enlightens"):
+            for pos, q in enumerate(profile.get(group, []), 1):
+                yield dict(q, **owner, section=group, position=pos)
+        for alt in detail.get("forms", {}).get("alternatives", []):
+            ref = next((s["url"] for s in row["sources"] if "/records/awakeners/" in s["url"]),
+                       next(s["url"] for s in row["sources"] if "skeydb.com/database/awakeners/" in s["url"]))
+            for group in [*alt["skillGroups"], *alt.get("upgradeGroups", [])]:
+                for pos, q in enumerate(group["entries"], 1):
+                    yield dict(q, **owner, id=f"form.{alt['key']}.{group['key']}.{q['key']}",
+                               form=alt["name_zh"], section="forms", slot=q.get("slot",group["title_zh"]),
+                               name_en=q["title"], description_en=q["descriptionTemplate"],
+                               source_url=q.get("source_url",ref), position=pos)
+
+
+def save_sqlite(path, cat, atlas, skills):
+    con = sqlite3.connect(path)
+    try:
+        con.executescript("""
+        PRAGMA foreign_keys=ON;
+        PRAGMA user_version=2;
+        CREATE TABLE metadata(key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
+        CREATE TABLE records(
+          id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
+          rarity TEXT, realm TEXT, role TEXT, summary TEXT,
+          mode_scope TEXT NOT NULL DEFAULT 'unknown' CHECK(mode_scope IN ('pve','pvp','shared','unknown')),
+          mode_note TEXT, image_json TEXT, animation_json TEXT, animations_json TEXT,
+          details_json TEXT NOT NULL, record_json TEXT NOT NULL
+        );
+        CREATE INDEX type_name ON records(type,name);
+        CREATE INDEX name ON records(name);
+        CREATE INDEX realm_role ON records(realm,role);
+        CREATE INDEX mode_type_name ON records(mode_scope,type,name);
+        CREATE TABLE aliases(
+          record_id TEXT NOT NULL REFERENCES records(id), alias TEXT NOT NULL,
+          PRIMARY KEY(record_id,alias)
+        );
+        CREATE INDEX alias ON aliases(alias);
+        CREATE TABLE sources(
+          record_id TEXT NOT NULL REFERENCES records(id), position INTEGER NOT NULL,
+          site TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, accessed_at TEXT NOT NULL,
+          revision TEXT, source_json TEXT NOT NULL, PRIMARY KEY(record_id,position)
+        );
+        CREATE TABLE relations(
+          record_id TEXT NOT NULL REFERENCES records(id), related_id TEXT NOT NULL,
+          PRIMARY KEY(record_id,related_id)
+        );
+        CREATE TABLE skills(
+          id TEXT PRIMARY KEY NOT NULL, character_id TEXT NOT NULL REFERENCES records(id),
+          section TEXT NOT NULL, name TEXT NOT NULL, name_en TEXT, position INTEGER NOT NULL,
+          cost INTEGER, cost_unit TEXT, effects_json TEXT NOT NULL, record_json TEXT NOT NULL
+        );
+        CREATE INDEX skill_owner ON skills(character_id,section,position);
+        CREATE INDEX skill_name ON skills(name);
+        CREATE TABLE wheel_levels(
+          wheel_id TEXT NOT NULL REFERENCES records(id), enhance INTEGER NOT NULL,
+          effect_rank INTEGER NOT NULL, main_stat TEXT, stat_value TEXT,
+          effect TEXT NOT NULL, PRIMARY KEY(wheel_id,enhance)
+        );
+        CREATE TABLE stages(
+          id TEXT PRIMARY KEY NOT NULL, game_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL,
+          category TEXT NOT NULL, chapter TEXT, label TEXT, level INTEGER, kind TEXT NOT NULL,
+          enemies TEXT NOT NULL, record_json TEXT NOT NULL
+        );
+        CREATE INDEX stage_chapter ON stages(category,chapter,kind);
+        CREATE INDEX stage_name ON stages(name);
+        CREATE TABLE layouts(id INTEGER PRIMARY KEY, cells_json TEXT NOT NULL, walls_json TEXT NOT NULL);
+        CREATE TABLE stage_layouts(
+          stage_id TEXT NOT NULL REFERENCES stages(id), layout_id INTEGER NOT NULL REFERENCES layouts(id),
+          PRIMARY KEY(stage_id,layout_id)
+        );
+        CREATE VIEW stage_nodes AS
+          SELECT s.id AS stage_id, s.name AS stage_name, s.kind AS kind,
+                 json_extract(n.value,'$.layout') AS layout,
+                 json_extract(n.value,'$.layout_id') AS layout_id,
+                 json_extract(n.value,'$.x') AS x, json_extract(n.value,'$.y') AS y,
+                 json_extract(n.value,'$.step') AS step, json_extract(n.value,'$.segment') AS segment,
+                 json_extract(n.value,'$.group_id') AS group_id, json_extract(n.value,'$.group_name') AS group_name,
+                 json_extract(n.value,'$.random_branch') AS random_branch,
+                 json_array_length(n.value,'$.options') AS option_count,
+                 o.key + 1 AS option_number, json_extract(o.value,'$.node_id') AS node_id,
+                 json_extract(o.value,'$.type_id') AS type_id, json_extract(o.value,'$.name') AS name,
+                 json_extract(o.value,'$.title') AS title, json_extract(o.value,'$.description') AS description,
+                 json_extract(o.value,'$.battles') AS battles_json
+          FROM stages AS s, json_each(s.record_json, '$.node_list') AS n, json_each(n.value, '$.options') AS o;
+        """)
+        with con:
+            con.executemany("INSERT INTO metadata VALUES (?,?)",
+                            ((k, dumps(v)) for k, v in cat.items() if k != "records"))
+            for row in cat["records"]:
+                key = row["id"]
+                con.execute("INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                    key, row["type"], row["name"], row.get("rarity"), row.get("realm"),
+                    row.get("role"), row.get("summary"), row.get("mode_scope","unknown"), row.get("mode_note"),
+                    dumps(row["image"]) if row.get("image") is not None else None,
+                    dumps(row["animation"]) if row.get("animation") is not None else None,
+                    dumps(row["animations"]) if row.get("animations") is not None else None,
+                    dumps(row["details"]), dumps(row)))
+                con.executemany("INSERT INTO aliases VALUES (?,?)", ((key, a) for a in row["aliases"]))
+                con.executemany("INSERT INTO relations VALUES (?,?)", ((key, a) for a in row["related_ids"]))
+                con.executemany("INSERT INTO sources VALUES (?,?,?,?,?,?,?,?)", (
+                    (key, i, s["site"], s["url"], s["title"], s["accessed_at"],
+                     str(s["revision"]) if s.get("revision") is not None else None, dumps(s))
+                    for i, s in enumerate(row["sources"])))
+                if row["type"] == "wheel":
+                    detail = row["details"]
+                    con.executemany("INSERT INTO wheel_levels VALUES (?,?,?,?,?,?)", (
+                        (key, q["enhance"], q["effect_rank"], detail.get("main_stat"),
+                         q["main_stat"], q["effect"]) for q in detail.get("enhancement", {}).get("levels", [])))
+            con.executemany("INSERT INTO skills VALUES (?,?,?,?,?,?,?,?,?,?)", (
+                (q["id"], q["character_id"], q["section"], q["name_zh"], q.get("name_en"),
+                 q["position"], q.get("cost"), q.get("cost_unit"), dumps(q["effects"]), dumps(q))
+                for q in skills))
+            con.execute("INSERT INTO metadata VALUES (?,?)", ("maps", dumps(atlas["meta"])))
+            con.executemany("INSERT INTO layouts VALUES (?,?,?)", (
+                (int(key), dumps(v["cells"]), dumps(v["walls"])) for key, v in atlas["layouts"].items()))
+            with (path.parent / "stages.jsonl").open("w", encoding="utf-8", newline="\n") as out:
+                for stage in atlas["stages"]:
+                    doc = stage_document(atlas, stage)
+                    enemy_names = dict.fromkeys(atlas["enemies"][str(i)]["name"] for i in stage["enemy_ids"])
+                    body = dumps(doc)
+                    con.execute("INSERT INTO stages VALUES (?,?,?,?,?,?,?,?,?,?)", (
+                        doc["id"], stage["id"], stage["name"], stage["category"], stage["chapter"],
+                        stage["label"], stage["level"], stage["kind"], " ".join(enemy_names), body))
+                    con.executemany("INSERT INTO stage_layouts VALUES (?,?)", (
+                        (doc["id"], mid) for mid in dict.fromkeys(stage.get("layouts", []))))
+                    out.write(body + "\n")
+            create_search_index(con, cat, skills, atlas)
+        if con.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise RuntimeError("SQLite integrity_check failed")
+        if con.execute("PRAGMA foreign_key_check").fetchone():
+            raise RuntimeError("SQLite foreign_key_check failed")
+    finally:
+        con.close()
+
+
+def build(source=DATA/"catalog.json", output=DATA):
+    bundled = (ROOT / "content").is_dir()
+    if bundled:
+        from content_reader import load_parts
+        published, atlas = load_parts()
+        if source == DATA / "catalog.json":
+            with tempfile.TemporaryDirectory(prefix="morimens-content-") as folder:
+                validated = Path(folder) / "catalog.json"
+                validated.write_text(dumps(published), encoding="utf-8")
+                cat = load_catalog(validated)
+        else:
+            cat = load_catalog(source)
+    else:
+        cat = load_catalog(source)
+        atlas = build_atlas(catalog=cat)
+        attach_encounters(cat, atlas)
+    skills = list(iter_skills(cat))
+    output.mkdir(parents=True, exist_ok=True)
+    ids = {row["id"] for row in cat["records"]}
+    unresolved = sorted({related for row in cat["records"] for related in row["related_ids"] if related not in ids})
+    with tempfile.TemporaryDirectory(prefix="morimens-build-", dir=output) as tmp:
+        tmp = Path(tmp)
+        if bundled:
+            (tmp/"catalog.json").write_text(dumps(cat)+"\n", encoding="utf-8")
+        (tmp/"catalog.js").write_text("window.MORIMENS_CATALOG="+dumps(cat)+";\n"
+                                      "window.MORIMENS_VALUES="+dumps(browser_values(cat))+";\n",
+                                      encoding="utf-8")
+        (tmp/"maps.json").write_text(dumps(atlas)+"\n", encoding="utf-8")
+        (tmp/"maps.js").write_text("window.MORIMENS_MAPS="+dumps(atlas)+";\n", encoding="utf-8")
+        with (tmp/"skills.jsonl").open("w", encoding="utf-8", newline="\n") as out:
+            for q in skills:
+                out.write(dumps(q)+"\n")
+        with (tmp/"records.jsonl").open("w", encoding="utf-8", newline="\n") as out:
+            for row in cat["records"]:
+                out.write(dumps(row)+"\n")
+        save_sqlite(tmp/"morimens.sqlite3", cat, atlas, skills)
+        if bundled:
+            (tmp/"catalog.json").replace(output/"catalog.json")
+        for name in ("morimens.sqlite3", "records.jsonl", "catalog.js", "maps.js", "maps.json",
+                     "skills.jsonl", "stages.jsonl"):
+            (tmp/name).replace(output/name)
+    return {"records": len(cat["records"]), "counts": dict(Counter(x["type"] for x in cat["records"])),
+            "mode_counts": dict(Counter(x.get("mode_scope","unknown") for x in cat["records"])),
+            "skills": len(skills), "stages": len(atlas["stages"]), "layouts": len(atlas["layouts"]),
+            "node_positions": atlas["meta"]["node_positions"],
+            "unresolved_related_ids": unresolved}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=DATA/"catalog.json")
+    parser.add_argument("--output", type=Path, default=DATA)
+    args = parser.parse_args()
+    print(json.dumps(build(args.input, args.output), ensure_ascii=True))

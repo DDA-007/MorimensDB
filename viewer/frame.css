@@ -1,0 +1,7 @@
+html,body{background:transparent!important;color-scheme:dark!important;overflow:hidden!important;transform:none!important;padding:0!important;margin:0!important;height:100%!important;width:100%!important}
+body :not(:has(.sprite-stage)):not(.sprite-stage,.sprite-stage-figure){display:none!important}
+body :has(.sprite-stage){display:contents!important}
+body .sprite-stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;background:none!important;border:0!important;overflow:hidden!important;box-shadow:none!important;border-radius:0!important}
+body .sprite-stage-figure{display:block!important;width:100%!important;height:100%!important;pointer-events:none!important;outline:none!important}
+body::before,body::after,.sprite-stage::after,.sprite-stage::before{display:none!important}
+body canvas.sprite-stage-figure{position:absolute!important;inset:0!important}

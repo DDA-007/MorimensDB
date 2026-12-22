@@ -1,0 +1,433 @@
+"""只读查询忘却前夜本地数据库。输出 UTF-8 JSON，不启动服务器。"""
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import sys
+from urllib.parse import urlencode
+from atlas_maps import STAGE_FIELDS
+from equipment import read_effect
+
+from lookup_index import MODES, SECTIONS, SKILL_SECTIONS, TYPES, fold, source_url
+
+DB = Path(__file__).resolve().parent / "data" / "morimens.sqlite3"
+STEPS = (10, 20, 30, 40, 50, 60)
+TABLE = {"skill": "skills", "stage": "stages"}
+
+
+def connect(path=DB):
+    if not path.is_file():
+        raise ValueError("缺少本地数据库，运行 python build.py 生成。")
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    if con.execute("pragma user_version").fetchone()[0] != 2:
+        con.close()
+        raise ValueError("数据库结构需要更新，请运行 python build.py。")
+    con.execute("PRAGMA query_only=ON")
+    return con
+
+
+def stats(con):
+    meta = {k: json.loads(v) for k, v in con.execute("SELECT key,value_json FROM metadata")}
+    meta["counts"] = dict(con.execute("SELECT type,COUNT(*) FROM records GROUP BY type"))
+    meta["mode_counts"] = dict(con.execute("SELECT mode_scope,COUNT(*) FROM records GROUP BY mode_scope"))
+    meta["records"] = sum(meta["counts"].values())
+    meta["skills"] = dict(con.execute("SELECT section,COUNT(*) FROM skills GROUP BY section"))
+    meta["wheel_levels"] = con.execute("SELECT COUNT(*) FROM wheel_levels").fetchone()[0]
+    return meta
+
+
+def search(con, query="", *, limit=20, offset=0, **filters):
+    params, where = [], []
+    for key in ("type", "role", "rarity", "category", "mode_scope"):
+        val = filters.get(key)
+        if val:
+            where.append(key + "=?")
+            params.append(TYPES.get(val, val) if key == "type" else val)
+    if filters.get("realm"):
+        where.append("(realm=? OR substr(realm,instr(realm,'·')+1)=?)")
+        params.extend([filters["realm"]] * 2)
+    if filters.get("enemy"):
+        where.append("EXISTS (SELECT 1 FROM json_each(search_index.summary_json,'$.enemies') WHERE value=?)")
+        params.append(filters["enemy"])
+        if filters.get("series") != "测试":
+            where.append("json_extract(summary_json,'$.series') IS NOT '测试'")
+    for key in ("chapter", *STAGE_FIELDS):
+        val = filters.get(key)
+        if val is not None:
+            where.append(f"json_extract(summary_json,'$.{key}')=?")
+            params.append(val)
+    needle = fold(query)
+    tokens = [t for t in map(fold, query.split()) if t]
+    if query.strip() and not tokens:
+        return 0, []
+    for token in tokens:
+        where.append("instr(content, ?) > 0")
+        params.append(token)
+    condition = (" WHERE " + " AND ".join(where)) if where else ""
+    total = con.execute("SELECT COUNT(*) FROM search_index" + condition, params).fetchone()[0]
+    order = ""
+    if needle:
+        order = """CASE WHEN id=? OR folded_name=? THEN 0
+                     WHEN instr(' '||aliases||' ', ' '||?||' ')>0 THEN 1
+                     WHEN instr(folded_name,?)>0 THEN 2
+                     WHEN instr(aliases,?)>0 THEN 3 ELSE 4 END, """
+        params.extend([query, needle, needle, needle, needle])
+    sql = ("SELECT summary_json FROM search_index" + condition + " ORDER BY " + order +
+           "CASE type WHEN 'character' THEN 0 WHEN 'wheel' THEN 1 WHEN 'skill' THEN 2 "
+           "WHEN 'stage' THEN 4 ELSE 3 END, rowid LIMIT ? OFFSET ?")
+    return total, [json.loads(row[0]) for row in con.execute(sql, [*params, limit, offset])]
+
+
+def brief(con, key):
+    item = con.execute("SELECT summary_json FROM search_index WHERE id=?", (key,)).fetchone()
+    return json.loads(item[0]) if item else None
+
+
+def record(con, key):
+    mini = brief(con, key)
+    if not mini:
+        return None
+    table = TABLE.get(mini["type"], "records")
+    doc = json.loads(con.execute(f"SELECT record_json FROM {table} WHERE id=?", (key,)).fetchone()[0])
+    if mini["type"] == "skill":
+        doc.update(name=mini["name"], type="skill", mode_scope="pve")
+    return doc
+
+
+def skill_summary(skill, level=None):
+    doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
+                                 "keywords", "max_level", "wording") if skill.get(k) is not None}
+    effects = skill["effects"]
+    if level is None:
+        doc["effects"] = effects
+    elif level < 1:
+        raise ValueError("技能等级从 1 开始。")
+    elif len(effects) == 1:
+        doc.update(level_independent=True, effect=effects[0])
+    elif level <= len(effects):
+        doc.update(level=level, effect=effects[level-1])
+    else:
+        doc.update(level=level, effect=None, available_levels=len(effects))
+    if skill.get("upgrade", {}).get("effects"):
+        upgrade = skill["upgrade"]
+        doc["upgrade"] = skill_summary(dict(name_zh=upgrade["name_zh"], slot=upgrade["slot"],
+                                             effects=upgrade["effects"]), level)
+    return doc
+
+
+def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
+                  group_id=None, keyword=None, limit=None, offset=0):
+    """Describe actual positions, preserving all possible nodes and encounters at one position."""
+    if not row or row.get("type") != "stage":
+        raise ValueError("需要一个有效的关卡 ID，例如 stage:153550。")
+    kind = row["kind"]
+    if (x is None) != (y is None):
+        raise ValueError("请同时指定 x 和 y。")
+    if kind != "hex" and (layout is not None or x is not None):
+        raise ValueError("只有六边格地图有布局和坐标。")
+    if kind != "branch" and (segment is not None or group_id is not None):
+        raise ValueError("只有分支关卡有段号和分支编号。")
+    if kind == "hex" and step is not None:
+        raise ValueError("六边格用坐标定位。")
+    if x is not None and not (1 <= x <= 13 and 1 <= y <= 8):
+        raise ValueError("坐标范围为 x 1 至 13，y 1 至 8。")
+    if any(v is not None and v < 1 for v in (layout, step, segment, group_id, limit)) or offset < 0:
+        raise ValueError("布局、步骤、分段、分支和条数从 1 开始，偏移量不能为负。")
+    result = {k:row[k] for k in ("id", "name", "category", "chapter", "label", "kind", "source_url", "snapshot")}
+    if "initial_relics" in row:
+        result["initial_relics"] = row["initial_relics"]
+    result["position_count"] = len(row["node_list"])
+    rows = row["node_list"]
+    if kind == "hex":
+        layouts = list(row["layouts"])
+        if layout is not None and layout > len(layouts):
+            raise ValueError(f"此关卡仅有 {len(layouts)} 个布局。")
+        result.update(layout_ids=[int(k) for k in layouts],
+                      coordinates="x 向右、y 向上，奇数行右移半格。坐标未代表通行顺序。")
+        if x is not None:
+            rows = []
+            for i, key in enumerate(layouts, 1):
+                if layout is not None and layout != i:
+                    continue
+                walls = {tuple(z) for z in row["layouts"][key]["walls"]}
+                cells = {(n["x"], n["y"]):n for n in row["node_list"] if n["layout"] == i}
+                def terrain(a,b):
+                    return "node" if (a,b) in cells else "wall" if (a,b) in walls else "unmarked"
+                here = dict(cells.get((x,y), dict(layout=i,layout_id=int(key),x=x,y=y,options=[])))
+                here["terrain"] = terrain(x,y)
+                here["terrain_name"] = {"node":"节点","wall":"墙","unmarked":"未标记空格"}[here["terrain"]]
+                side = x + (1 if y % 2 else -1)
+                neighbors = [(x-1,y),(x+1,y),(x,y-1),(x,y+1),(side,y-1),(side,y+1)]
+                here["adjacent"] = [
+                    dict(x=a, y=b, terrain=terrain(a,b),
+                         names=list(dict.fromkeys(o["name"] for o in cells.get((a,b),{}).get("options",[]))))
+                    for a,b in neighbors if 1<=a<=13 and 1<=b<=8]
+                rows.append(here)
+            result["adjacency"] = "几何相邻，未计算门锁、密道、进入条件与通行方向。"
+    elif kind == "branch":
+        result["route"] = "各段按序连接。同一段的不同 group_id 代表不同分支，step 为分支内部顺序。"
+    else:
+        result["route"] = "step 按关卡顺序从 1 开始。"
+    filters = dict(layout=layout, step=step, segment=segment, group_id=group_id)
+    if keyword is not None and not fold(keyword):
+        raise ValueError("请指定节点、事件或敌人的名称。")
+    def matches(n):
+        if any(n.get(k) != v for k,v in filters.items() if v is not None):
+            return False
+        if not keyword:
+            return True
+        names = [n.get("group_name"),n.get("segment_name"),n.get("terrain_name")]
+        for o in n["options"]:
+            names.extend([o["name"],o.get("title")])
+            names.extend(e["name"] for b in o.get("battles",[]) for e in b["enemies"])
+        return any(fold(keyword) in fold(name) for name in names if name)
+    matched = [n for n in rows if matches(n)]
+    items = [dict(n) for n in matched[offset:offset+limit if limit else None]]
+    if row.get("series") != "测试":
+        result["page"] = f"index.html#map/{row['game_id']}"
+        for item in items:
+            if item["options"]:
+                target = {k:item[k] for k in ("layout","x","y","segment","group_id","step") if k in item}
+                item["page"] = result["page"] + "?" + urlencode(target)
+    end = offset + len(items)
+    if any(len(n["options"]) > 1 or n.get("random_branch") or
+           any(len(o.get("battles", [])) > 1 for o in n["options"]) for n in items):
+        result["alternatives"] = ("多个 options 或 battles 是候选。random_branch 表示随机分支。"
+                                  "重复项保留原始顺序，不表示已知概率。仅标为事件的格子没有指定事件剧情。")
+    result.update(total=len(matched), offset=offset, next_offset=end if end<len(matched) else None, items=items)
+    return result
+
+
+def stage_nodes(con, key, **filters):
+    if str(key).isdigit():
+        key = "stage:" + str(key)
+    return map_locations(record(con, key), **filters)
+
+
+def section_data(con, row, section, level=None):
+    details = row.get("details", {})
+    p = details.get("pve_profile", {})
+    if section == "pvp":
+        kits = [row] if row["type"] == "pvp_kit" else [
+            record(con, key) for key in row.get("related_ids", []) if key.startswith("pvp_kit:")
+        ]
+        return kits or None
+    if section == "animation":
+        if row["type"] != "character":
+            return None
+        return dict(viewer=details.get("sprite_viewer"), local_videos=details.get("local_video", []),
+                    other_media=row.get("animations") or ([row["animation"]] if row.get("animation") else []))
+    if section == "materials":
+        return p.get("progression") or details.get("materials")
+    if section == "related":
+        return [brief(con, key) for key in row.get("related_ids", [])]
+    if section == "profile":
+        return details.get("bio")
+    if section == "forms":
+        if level is not None and details.get("forms"):
+            return [dict(name=alt["name_zh"], groups=[
+                dict(name=g["title_zh"], intro=g.get("intro_zh",""),
+                     entries=[skill_summary(q, level) for q in g["entries"]])
+                for g in [*alt["skillGroups"],*alt.get("upgradeGroups",[])]])
+                for alt in details["forms"]["alternatives"]]
+        return details.get("forms")
+    if section == "node_list" and row["type"] == "stage":
+        return map_locations(row)
+    if section == "initial_relics" and row["type"] == "stage":
+        out = []
+        for item in row.get("initial_relics", []):
+            variants = record(con, item["id"])["details"]["variants"]
+            variant = next(v for v in variants if v["id"] == item["variant_id"])
+            out.append(dict(item, **read_effect(variant, level)))
+        return out
+    if section == "dimensional_image" and row["type"] == "character":
+        if key := details.get("dimensional_image_id"):
+            image = record(con, key)
+            variant = image["details"]["variants"][0]
+            return dict(id=key, name=image["name"], variant_id=variant["id"], **read_effect(variant, level))
+        return None
+    if section in ("effect", "variants") and row["type"] in ("relic", "posse"):
+        variants = [dict(id=v["id"], label=v["label"], **read_effect(v, level))
+                    for v in details.get("variants", [])]
+        if section == "variants":
+            return variants if level is not None else details.get("variants", [])
+        result = read_effect(details, level)
+        if variants:
+            result["variants"] = variants
+        return result
+    if section in ("variants", "sets", "map_encounters"):
+        return details.get(section)
+    if section == "builds" and details.get("builds"):
+        def label(key):
+            item = brief(con, key)
+            return dict(id=key, name=item["name"])
+
+        return [dict(build, covenants=[label(k) for k in build["covenants"]], wheels=[
+            dict(tier=g["tier"], label=g["label"], choices=[label(k) for k in g["ids"]])
+            for g in build["wheels"]]) for build in details["builds"]]
+    if section == "recommended_for":
+        return [dict(ref, character_name=brief(con, ref["character_id"])["name"])
+                for ref in details.get("recommended_for", [])]
+    if section == "stats" and level is not None:
+        model = p.get("stats", {})
+        values = next((s for s in model.get("level_snapshots", []) if s["level"] == level), None)
+        if values is None:
+            raise ValueError("没有此等级的属性快照，支持 1 和 10 至 90 的整十等级。")
+        return dict(values, units=model.get("substat_units"),
+                    default_bonus_levels=model.get("source_default_bonus_levels"))
+    if section in SKILL_SECTIONS and section in p:
+        return [skill_summary(q, level) for q in p[section]]
+    if section == "skills" and p:
+        return {group: [skill_summary(q, level) for q in p[group]]
+                for group in ("cards", "exalts", "derived_cards")}
+    if section == "effect" and row["type"] == "skill":
+        return skill_summary(row, level)
+    if section in ("enhancement", "effect") and row["type"] == "wheel":
+        wheel = details["enhancement"]
+        if level is not None:
+            if not 0 <= level <= 15:
+                raise ValueError("命轮等级范围为 0 至 15，对应 E0 至 E3+12。")
+            return dict(wheel["levels"][level], main_stat_name=details["main_stat"])
+        return wheel
+    if section in ("layouts", "nodes", "battles", "chain", "groups", "segments"):
+        return row.get(section)
+    return p.get(section)
+
+
+def get(con, key, section=None, level=None):
+    row = record(con, key)
+    if not row:
+        return None
+    if level is not None and not section:
+        section = {"skill": "effect", "wheel": "enhancement", "character": "stats",
+                   "posse":"effect", "relic":"effect"}.get(row["type"])
+        if not section:
+            raise ValueError("本条目没有等级选项。")
+    if not section:
+        return row
+    result = dict(id=key, type=row["type"], name=row["name"], section=section,
+                  mode_scope=row.get("mode_scope", "unknown"), source_url=source_url(row),
+                  data=section_data(con, row, section, level))
+    if section == "animation" and result["data"]:
+        if viewer := result["data"]["viewer"]:
+            result["source_url"] = viewer["source_url"]
+        if result["data"]["local_videos"]:
+            result["note"] = "local_videos 中的 src 相对于图鉴根目录，可直接播放。"
+    if section == "builds" and result["data"]:
+        result["source_url"] = result["data"][0]["source_url"]
+        result["note"] = "SKeyDB 社区推荐方案，角色与命轮的资料关联另见 related。"
+    if section == "map_encounters" and result["data"]:
+        result["source_url"] = result["data"]["source_url"]
+        result["note"] = "按地图中的完整同名敌人关联，每关计一次。包含候选遭遇，排除测试关。"
+    if result["data"] is None:
+        result["note"] = "本条目没有这一部分数据。"
+    return result
+
+
+def budget(con, key, from_cap=10, to_cap=60, from_skill=1, to_skill=6, cards=1, exalt=1):
+    r = record(con, key)
+    if not r or r["type"] != "character":
+        raise ValueError("计算养成费用需要有效的唤醒体 ID。")
+    if from_cap not in STEPS or to_cap not in STEPS or from_cap > to_cap:
+        raise ValueError("升格上限应为 10 至 60 的整十等级，目标不小于当前值。")
+    if not 1 <= from_skill <= to_skill <= 6 or not 0 <= cards <= 5 or exalt not in (0, 1):
+        raise ValueError("技能等级范围为 1 至 6，目标不小于当前值。选择 0 至 5 张指令卡及 0 或 1 个狂气爆发。")
+    counts = {}
+
+    def add(items, factor=1):
+        for i in items:
+            name = i.get("name_zh") or i["name_en"]
+            counts[name] = counts.get(name, 0) + i["quantity"] * factor
+
+    p = r["details"]["pve_profile"]["progression"]
+    for step in p["breakthroughs"]:
+        if from_cap <= step["level_from"] and step["level_to"] <= to_cap:
+            add(step["items"])
+    for step in p["skills"]:
+        if from_skill <= step["level"] < to_skill:
+            add(step["command_items"], cards)
+            add(step["exalt_items"], exalt)
+    return dict(id=key, name=r["name"], level_caps=[from_cap, to_cap], skill_levels=[from_skill, to_skill],
+                cards=cards, exalt=exalt, totals={k: v for k, v in counts.items() if v},
+                source_url=source_url(r), note="仅统计对应升格和技能步骤，不含角色经验、天赋等其他消耗。")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mutually = parser.add_mutually_exclusive_group()
+    mutually.add_argument("--id", help="完整 ID，如 character:awakener-0063 或 stage:153550")
+    mutually.add_argument("--stats", action="store_true", help="数据范围及数量")
+    parser.add_argument("query", nargs="?", help="关键词，可用空格分隔")
+    for field in ("type", "realm", "rarity", "role", "category", "chapter"):
+        parser.add_argument("--"+field, help=f"按 {field} 筛选")
+    parser.add_argument("--mode-scope", "--mode", choices=MODES)
+    parser.add_argument("--difficulty", help="难度或危险等级，如 困难、SSS、G、12")
+    parser.add_argument("--series", help="关卡组，如 轮转间隙、月沼之镜、幻梦深潜")
+    parser.add_argument("--zone", help="无光之境界域路线，如 深海之遗")
+    parser.add_argument("--enemy", help="按完整敌人名称筛选关卡，保留「」等符号")
+    for key, desc in {"stage-number":"关号", "period":"融灾期数", "wave":"禁区或波次", "style":"日常风格",
+                      "floor":"层数", "variant":"轮转版本"}.items():
+        parser.add_argument("--" + key, type=int, help=desc)
+    parser.add_argument("--chapter-number", type=int, help="主线章节编号，序章为 0")
+    parser.add_argument("--limit", type=int, help="默认搜索 20 条，指定关卡读取节点时默认全部")
+    parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--section", choices=SECTIONS)
+    parser.add_argument("--level", type=int, help="角色等级快照、技能等级、命轮强化序号或造物及钥令的守密人等级")
+    for key, desc in (("layout","布局序号"),("x","横坐标"),("y","纵坐标"),("step","步骤"),
+                      ("segment","分支段号"),("group-id","分支编号")):
+        parser.add_argument("--"+key, type=int, help="按"+desc+"查关卡节点，配合 --id 使用")
+    parser.add_argument("--node", dest="keyword", help="在指定关卡按节点、事件或敌人名称查找位置")
+    detail = parser.add_mutually_exclusive_group()
+    detail.add_argument("--brief", action="store_true", help="只读摘要，关键字查询默认使用")
+    detail.add_argument("--full", action="store_true", help="搜索返回完整记录")
+    parser.add_argument("--budget", action="store_true", help="计算指定角色的养成消耗")
+    fields = {"from_cap":10, "to_cap":60, "from_skill":1, "to_skill":6, "cards":1, "exalt":1}
+    for key, default in fields.items():
+        parser.add_argument("--" + key.replace("_", "-"), type=int, default=default)
+    parser.add_argument("--db", type=Path, default=DB)
+    args = parser.parse_args(argv)
+    if (args.limit is not None and not 1 <= args.limit <= 250) or args.offset < 0:
+        parser.error("limit 应在 1 至 250 之间，offset 不能为负数。")
+    filters = {k: getattr(args, k) for k in ("type", "realm", "rarity", "role", "mode_scope", "category", "enemy",
+                                            "chapter", *STAGE_FIELDS)}
+    if (args.id or args.stats) and (args.query or any(v is not None for v in filters.values())):
+        parser.error("--id 或 --stats 不能同时用于关键字搜索。")
+    if args.budget and (not args.id or args.section or args.level is not None):
+        parser.error("--budget 与 --id 一起使用，独立于 --section 和 --level。")
+    if args.brief and (args.section or args.level is not None):
+        parser.error("--brief 与 --section 和 --level 不能同时使用。")
+    locations={k:getattr(args,k) for k in ("layout","x","y","step","segment","group_id","keyword")}
+    locate=any(v is not None for v in locations.values()) or (args.id and args.section=="node_list")
+    if locate and (not args.id or args.section not in (None,"node_list") or args.budget or args.full
+                   or args.brief or args.level is not None):
+        parser.error("查节点时请指定一个 --id，可加 --section node_list。")
+    try:
+        with closing(connect(args.db)) as con:
+            if args.stats:
+                result = stats(con)
+            elif locate:
+                result = stage_nodes(con, args.id, limit=args.limit,
+                                     offset=args.offset, **locations)
+            elif args.budget:
+                result = budget(con, args.id, **{k: getattr(args, k) for k in fields})
+            else:
+                if args.id:
+                    hit = brief(con, args.id)
+                    total, rows = (1, [hit]) if hit else (0, [])
+                else:
+                    total, rows = search(con, args.query or "", limit=args.limit or 20, offset=args.offset, **filters)
+                if (args.id and not args.brief) or args.full or args.section or args.level is not None:
+                    rows = [get(con, r["id"], args.section, args.level) for r in rows]
+                result = dict(schema_version=2, matched=total, shown=len(rows), offset=args.offset, records=rows)
+    except (ValueError, sqlite3.Error) as exc:
+        parser.error(str(exc))
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

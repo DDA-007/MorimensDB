@@ -1,0 +1,150 @@
+# 用 AI 查询忘却前夜图鉴
+
+## 选择读取方式
+
+| AI 能使用的工具 | 最短路径 |
+| --- | --- |
+| 聊天、上传附件 | 网页中点「复制资料」「复制节点」「复制路线」或「导出」。将文字或单条 JSON 交给 AI。 |
+| 能读取已打开网页的工具 | 对地图页读取可访问名称，或解析 `document.getElementById('stage-data').textContent` 中的 JSON。它和「导出」的当前关卡数据一致，选点和切换布局时会更新。 |
+| 可读取本地文件 | 直接读 JSONL 或 SQLite。推荐先用 `query.py` 定位 ID，再取所需字段。 |
+| 可启动本地 stdio MCP 的客户端 | 添加下方的服务配置。每次调用只读当前 SQLite 快照，不启动网络端口。 |
+
+普通聊天窗口看不到你的磁盘。打开网页不会自动把图鉴发给模型。若将导出的资料交给云端 AI，发送给它的内容将由该服务处理。
+
+## 找到地图中的一个节点
+
+在项目目录运行以下命令。使用 Python 3.10 或更高版本及标准库即可，输出为 UTF-8 JSON。
+
+```powershell
+python query.py --type stage --category 融灾 --period 76 --wave 2 --difficulty SSS
+python query.py --id stage:153550 --section node_list
+python query.py --id stage:153550 --x 5 --y 7
+python query.py --id stage:153550 --node 赐福者
+python query.py --type stage --enemy "「赐福者」"
+```
+
+本期第二禁区 SSS 对应 `stage:153550`。第一布局 `(5, 7)` 是精英「超脱之俯仰」，`(8, 7)` 是最终战「赐福者」。查询返回的 `items[].page` 是相对于本目录的链接，例如 [精英所在位置](index.html#map/153550?layout=1&x=5&y=7)。在本机使用时保留 `#` 和后面的全部参数。
+
+```powershell
+python query.py --type stage --category 主线 --chapter 忘却篇 --chapter-number 1 --stage-number 6 --difficulty 困难
+python query.py --type stage --category 日常挑战 --chapter 星辰篇 --style 24 --difficulty 12
+python query.py --type stage --category 无光之境 --zone 深海之遗 --series 轮转间隙 --floor 4 --variant 4
+python query.py --id stage:34718 --layout 2 --x 6 --y 3
+python query.py --id stage:70936 --step 2
+python query.py --id stage:129163 --segment 3 --group-id 129137 --step 1
+```
+
+前三条依次返回 `stage:7838`、`stage:74976`、`stage:23656`。融灾可用 `--difficulty G` 查 G 档，`--wave 1` 到 `--wave 5` 对应五个禁区。`--enemy` 要求敌人的完整名称，含书名标记，默认排除测试关。只知道部分名字时用普通关键词搜索，再用 `--node` 定位关内节点。
+
+### 阅读节点
+
+- 关卡文件的 `node_list` 逐位置列出中文节点。网页导出还带 `selection`，其中包含当前选点的坐标或步骤、候选内容和回到该位置的相对页面地址。命令行的节点查询及 MCP 的 `morimens_stage_nodes` 直接返回 `items`。
+- `kind=hex` 使用 `layout` 布局序号，从 1 开始。`layout_id` 为原始编号。不要根据 JSON 对象键的排序推断布局顺序。横坐标 `x` 从 1 到 13 向右递增，纵坐标 `y` 从 1 到 8 向上递增，奇数行右移半格。未指定布局时，同一坐标会逐布局返回。
+- 六边格查坐标时会区分 `node`、`wall`、`unmarked`。`adjacent` 只列几何相邻格。空白格没有明确的可通行标记。门锁、单行密道、隧道方向和进入条件需要另行核实。六边格位置在数组中的顺序不代表行走顺序。
+- `kind=chain` 的 `step` 从 1 开始按顺序读取。`kind=branch` 先按 `segment` 分段，再按 `group_id` 选组，`step` 为组内顺序。`random_branch=true` 表示该段存在随机分支。不要把不同组串成一条必经路线。
+- 每个位置的 `options` 包含节点名 `name`、类型 `type_id`、说明 `description`，有数据时含 `node_id`、事件名 `title` 和 `battles`。同格多个选项或多场候选战斗需要分别列出。相同记录按来源顺序保留，无法从重复次数推断实际概率。只标「事件」的格子没有具体剧情。列车指令节点沿用所在组的名称，如「一阶段开启共鸣」。
+- 战斗中的 `enemies` 是同一队敌人，每个敌人的 `position` 是来源站位编码，可能为负数。它与地图的 `x,y` 分属两套坐标。只依据已有内容解释，不把缺少数据的数值当 0。
+- 当前快照含 5,439 条关卡记录、77,759 个位置、84,730 条候选。网页隐藏 10 条 `series=测试` 的记录。没有网页入口的测试关可通过 AI 文件查询。
+
+可直接给 AI 这段要求。
+
+> 查第 76 期融灾第二区 SSS。请按布局列出起点、精英、最终战、钥匙和门扉的坐标，说明候选事件及每场可能遇到的敌人。列出对应的本地页面链接。若无法确认通行方向，不要自行推测路线。
+
+## 角色、技能、装备和养成
+
+```powershell
+python query.py --stats
+python query.py "神王图鲁" --type character
+python query.py "覆世狂澜" --type skill --level 6 --limit 1
+python query.py --id character:awakener-0063 --section cards --level 6
+python query.py --id character:awakener-0063 --section forms --level 6
+python query.py --id form.theophany.departure.morimens --section effect --level 6
+python query.py --id character:awakener-0063 --section stats --level 60
+python query.py --id character:awakener-0063 --budget --from-cap 10 --to-cap 60 --from-skill 1 --to-skill 6 --cards 1 --exalt 1
+python query.py --id character:awakener-0001 --section builds
+python query.py --id wheel:wheel-0185 --section effect --level 15
+python query.py --id relic:relic-0067 --section effect --level 50
+python query.py --id posse:posse-0065 --section effect --level 50
+python query.py --id enemy:300c-32-34-300d --section map_encounters
+```
+
+| 需要的内容 | 选择的 `section` |
+| --- | --- |
+| 常规战斗 | `cards`、`exalts`、`derived_cards`，或用 `skills` 一起读取。`talents` 与 `enlightens` 单独查，`forms` 含诞临权能和强化。 |
+| 培养与档案 | `stats`、`materials`、`profile`、`animation`、`related`、`builds`。`pvp` 返回相位对弈资料。 |
+| 命轮 | `effect` 或 `enhancement`。`level=0..3` 对应 E0 至 E3，`4..15` 对应 E3 + 1 至 E3 + 12。`recommended_for` 反查社区推荐。 |
+| 其他 | 密契用 `sets`，刻印用 `variants`，造物和钥令用 `effect` 或 `variants`，怪物用 `map_encounters`。 |
+
+属性快照支持 1 级和 10 至 90 的整十等级，升格材料覆盖上限 10 至 60。指令卡及狂气爆发等级通常为 1 至 6，天赋以各自的 `max_level` 为准。`level_independent` 表示固定效果。超限爆发可能同时出现在 `exalts` 和 `enlightens`，不要重复叠加。`forms` 和常态数值分开计算。诞临「忘却前夜」在 6 级为 8,000%，启灵 Ⅲ 强化后为 24,000%，强化结果与基础值不能相加。
+
+造物和钥令接受 1 至 100 的守密人等级，默认 100，额外界域精通和收集加成均为零。`effect_levels` 保存抽样预览。`--level` 通过本地曲线计算中间等级。配装推荐来自社区，`related` 仅表示资料关联。相位对弈有独立资料范围，可用 `--mode pvp` 筛选。
+
+## 初始造物、角色影像与对弈
+
+```powershell
+python query.py --id stage:153394 --section initial_relics --level 50
+python query.py --id stage:153394 --layout 1 --x 3 --y 6
+python query.py "古怪钩爪" --type stage --period 76 --difficulty SSS
+python query.py --id character:awakener-0063 --section dimensional_image
+python query.py --id character:awakener-0063 --section animation
+python query.py "迷宫陷阱" --type pvp_kit
+python query.py --id pvp_kit:agrippa --section pvp
+```
+
+- `initial_relics` 给出本关实际的造物编号、条目 ID、变体 ID、名称、品质和效果。相同波次的不同难度可能有不同造物。关卡节点查询也会携带这组数据，默认守密人等级为 100。
+- `dimensional_image` 是当前唤醒体的专属造物。角色的 `details.dimensional_image_id` 可直接关联造物记录。
+- `animation` 中的 `viewer.actions` 是角色动作名，额外外观或形态见 `viewer.alternate.actions`。媒体路径按图鉴根目录解析，能否播放取决于本地资源。
+- `pvp` 返回相位对弈记录。每条的 `details.traphase_cards` 含中文牌名、源名称、费用、费用单位、张数和效果。数值中的 X 沿用来源的变量，算力费用为 X 时以消耗量为准。请勿用常规战斗数值代替。
+
+## 本地 MCP 服务
+
+在支持 `stdio` 的客户端添加以下配置。路径使用本机项目目录，移动图鉴后请更新。配置格式按所用客户端调整。无需在后台常驻启动第二个服务。此项目未改动你的客户端配置。
+
+```json
+{
+  "mcpServers": {
+    "morimens-local": {
+      "command": "python",
+      "args": ["-B", "-X", "utf8", "/path/to/MorimensDB/mcp_server.py"]
+    }
+  }
+}
+```
+
+| 工具 | 示例参数 |
+| --- | --- |
+| `morimens_catalog` | `{}` |
+| `morimens_search` | `{"type":"stage","category":"融灾","period":76,"difficulty":"SSS","wave":2}` |
+| `morimens_get` | `{"id":"character:awakener-0063","section":"cards","level":6}` |
+| `morimens_stage_nodes` | `{"id":"stage:153550","layout":1,"x":5,"y":7}` 或 `{"id":"153550","keyword":"精英"}` |
+| `morimens_materials` | `{"id":"character:awakener-0063","from_cap":10,"to_cap":60,"cards":1,"exalt":1}` |
+
+搜索先返回 `items`、`total`、`next_offset`。将非空的 `next_offset` 作为下次的 `offset`。搜索每页默认 20 项、最多 50 项，关卡节点工具默认 40 个位置、最多 100 个。`difficulty` 始终传字符串，例如 `"12"`。`morimens_get` 的分区结果位于 `data`，完整记录位于 `record`。使用 `found` 区分记录不存在和某个分区没有内容。
+
+## 直接读取文件
+
+| 文件 | 内容 |
+| --- | --- |
+| `data/records.jsonl` | 每行一份档案。包含来源、别名、关联、养成、技能与额外的地图同名敌人关联。 |
+| `data/skills.jsonl` | 每行一条技能索引，含 `character_id`、分组、逐级效果和来源。 |
+| `data/stages.jsonl` | 每行一关。所有布局、节点名、候选敌人和分支已展开。 |
+| `data/maps.json` | 共享地图表。用布局、节点、战斗和敌人编号查表，可另查墙格及基础数值。 |
+| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 2。只读打开即可。 |
+
+```sql
+SELECT layout, x, y, option_number, name, description, battles_json
+FROM stage_nodes
+WHERE stage_id = 'stage:153550' AND x = 5 AND y = 7;
+
+SELECT stage_id, segment, group_id, step, name, title
+FROM stage_nodes
+WHERE stage_id = 'stage:129163' AND segment = 3
+ORDER BY group_id, step;
+
+SELECT name, json_extract(effects_json, '$[5]') AS level_6
+FROM skills
+WHERE character_id = 'character:awakener-0063' AND section = 'cards'
+ORDER BY position;
+```
+
+`stage_nodes` 每行是一个候选。统计不同位置时用 `option_number=1`。原始档案 JSON 的 `schema_version` 为 1，和 SQLite 的结构版本分开维护。查询结果附有来源链接与适用条件，建议保留它们供读者核对。

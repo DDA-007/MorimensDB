@@ -1,0 +1,81 @@
+
+.book-screen .toolbar{flex-wrap:wrap;gap:10px 12px}
+.book-screen .facet-row{gap:3px}
+.book-screen .facet{padding-inline:10px;font-size:14px}
+.book-screen .tools{margin-left:auto}
+.library-bar,.library-primary,.library-primary button,.library-options,.library-card .row-title small,.kit-role,.kit-hp{display:flex;align-items:center}
+.library-bar{flex:0 0 100%;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1px solid #4550577a}
+.library-primary,.library-options{flex-wrap:wrap;gap:5px 8px}
+.library-options{gap:8px;margin-left:auto}
+.library-primary button,.library-options label,.library-options button{font-size:13px;height:33px}
+.library-primary button{border-radius:3px;gap:7px;padding:0 10px;color:#becacc;border:1px solid transparent;background:#152229b3}
+.library-primary button small{color:var(--dim);font:13px var(--latin);font-variant-numeric:tabular-nums}
+.library-primary button[aria-pressed=true]{border-color:#6598949e;background:#264343;color:#bdeee5}
+.library-primary button[aria-pressed=true] small{color:var(--accent)}
+.library-primary button:hover{color:#c2f1e7;border-color:var(--accent)}
+.library-options .choice{padding:0 9px}
+.library-options .quiet{padding-inline:5px}
+.library-card{background:linear-gradient(120deg,#18262dee,#101920ed 74%)}
+.library-card .row-title{min-width:0}
+.library-card .row-title small{color:var(--gold);margin-top:4px;gap:14px;flex-wrap:wrap;line-height:1.4}
+.library-card .row-label{color:var(--muted);font:14px/1.5 var(--sans)}
+.library-card .row-art{background:radial-gradient(circle,#273d43,#0e181f);border:1px solid #3b4b50}
+.library-card .row-art img{width:100%;height:100%;object-fit:contain;min-height:0}
+.library-card p{word-break:break-word}
+.library-card:is(.pvp_kit,.enemy) .row-art img{object-fit:cover}
+.library-card.pvp_kit{--role:#9cd5d8;background:linear-gradient(120deg,color-mix(in srgb,var(--role) 11%,#0e191f),#101920ed 80%)}
+.library-card[data-position="斗争"]{--role:#e5a390}
+.library-card[data-position="灵智"]{--role:#a1bff1}
+.library-card[data-position="凶星"]{--role:#ceade4}
+.library-card[data-position="祝福"]{--role:#e8ce88}
+.kit-role,.kit-hp{gap:5px}
+.kit-role{color:var(--role);font-weight:600}
+.kit-hp{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+.kit-hp .ic{color:#e29a8b}
+.library-card.pvp_kit .row-art{border-radius:50%;border:1px solid color-mix(in srgb,var(--role) 60%,transparent)}
+.library-card.pvp_kit:hover .row-art{border-color:var(--role)}
+.library-card .row-art>svg{color:var(--gold)}
+.library-card.glossary .row-art{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:radial-gradient(circle,#263d43,#14232c)}
+.library-card.glossary .row-art>svg{color:#9ec9c9}
+.dimensional{display:grid;grid-template-columns:62px 1fr auto;align-items:center;gap:16px;padding:15px 18px;border:1px solid #426056;border-radius:5px;margin-top:21px;background:linear-gradient(105deg,#1e3636dc,#121f26e6 78%)}
+.dimensional:hover{border-color:var(--gold)}
+.dimensional h3{font-size:17px;color:#f2dbab;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.dimensional h3 span{color:var(--accent);font:12px var(--sans);letter-spacing:.08em}
+.dimensional p{font-size:14px;margin:4px 0 0;line-height:1.8;color:#d2dfda}
+.dimensional img{width:62px;height:62px;object-fit:contain}
+.dimensional>.ic{color:var(--gold)}
+.traphase-hero{display:flex;align-items:center;gap:18px;padding:16px 20px;border:1px solid #415455;border-radius:6px;background:linear-gradient(100deg,#1c353b,#111c23)}
+.traphase-hero img{height:66px;width:66px;object-fit:cover;border:1px solid #b9ac7b;border-radius:50%}
+.traphase-hero h4{font-size:19px;color:var(--gold);margin:0 0 4px}
+.traphase-hero div>span{display:inline-flex;align-items:center;gap:6px;font-size:14px;margin-right:19px}
+.traphase-list{display:grid;gap:11px}
+.traphase-card{padding:16px 18px;border:1px solid var(--border);background:#101b22e8;border-radius:5px;display:grid;grid-template-columns:73px 1fr;gap:18px;align-items:start}
+.traphase-card h4{font:600 18px var(--serif);color:var(--gold);margin:2px 0 7px}
+.traphase-card .t-cost{border-right:1px solid var(--border);padding-right:14px;text-align:center;font-size:12px;color:var(--muted)}
+.traphase-card .t-cost b{font-size:21px;font-family:var(--latin);font-weight:500;display:block;color:var(--accent)}
+.traphase-card.exalt .t-cost b{color:var(--bright)}
+.traphase-card h4 small{font:12px var(--sans);color:var(--muted);margin-left:9px}
+.traphase-card .effect{margin:0;line-height:1.9;white-space:pre-line}
+.traphase-card .effect em{color:var(--bright);font-style:normal}
+@media(max-width:770px){
+ .book-screen .facet{padding-inline:7px;font-size:13px;height:35px}
+ .library-primary{gap:5px}.library-primary button{gap:5px;padding-inline:8px}
+ .library-options{margin-left:0}.library-card .row-title small{font-size:12px;gap:10px;margin-top:4px}
+ .library-card .row-art img{height:100%}.library-card .row-art{aspect-ratio:1;height:auto;align-self:center}
+ .book.grid .library-card .row-title{width:calc(100% - 91px)}
+ .dimensional{grid-template-columns:46px 1fr auto;gap:10px;padding:12px;margin-top:14px}
+ .dimensional img{height:46px;width:46px}.dimensional p{font-size:13px}.dimensional h3{font-size:16px;gap:6px}
+ .traphase-card{grid-template-columns:49px 1fr;gap:12px;padding:12px}.traphase-card .t-cost{padding-right:9px}
+ .traphase-card h4{font-size:16px}.traphase-card .effect{font-size:14px}
+}
+@media(max-width:520px){
+ .book-screen .facet-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%}
+ .book-screen .facet{justify-content:center;background-color:#16282da6;padding:0 4px}
+ .book-screen .tools{width:100%}
+ .dimensional{grid-template-columns:39px 1fr 16px;gap:8px}
+ .dimensional img{height:39px;width:39px}.dimensional div{display:contents}.dimensional h3{margin:0;grid-column:2}
+ .dimensional p{grid-row:2;grid-column:1/-1;margin-top:0}.dimensional>.ic{grid-row:1;grid-column:3}
+}
+
+
+.set-grid [data-variant][aria-current=true]{border-color:#8bc4b3;background:linear-gradient(125deg,#1d3336,#101a21)}

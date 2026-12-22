@@ -1,0 +1,274 @@
+{
+  "character:awakener-0001": {
+    "url": "https://skeydb.com/database/awakeners/24/sprite",
+    "clips": 24,
+    "alternate": {
+      "name": "Crimson Kaede",
+      "clips": 24,
+      "kind": "skin"
+    }
+  },
+  "character:awakener-0002": {
+    "url": "https://skeydb.com/database/awakeners/agrippa/sprite",
+    "clips": 12
+  },
+  "character:awakener-0003": {
+    "url": "https://skeydb.com/database/awakeners/aigis/sprite",
+    "clips": 13
+  },
+  "character:awakener-0004": {
+    "url": "https://skeydb.com/database/awakeners/alva/sprite",
+    "clips": 12
+  },
+  "character:awakener-0005": {
+    "url": "https://skeydb.com/database/awakeners/aurita/sprite",
+    "clips": 12
+  },
+  "character:awakener-0006": {
+    "url": "https://skeydb.com/database/awakeners/caecus/sprite",
+    "clips": 12
+  },
+  "character:awakener-0007": {
+    "url": "https://skeydb.com/database/awakeners/casiah/sprite",
+    "clips": 12
+  },
+  "character:awakener-0008": {
+    "url": "https://skeydb.com/database/awakeners/castor/sprite",
+    "clips": 12
+  },
+  "character:awakener-0009": {
+    "url": "https://skeydb.com/database/awakeners/celeste/sprite",
+    "clips": 12
+  },
+  "character:awakener-0010": {
+    "url": "https://skeydb.com/database/awakeners/clementine/sprite",
+    "clips": 12
+  },
+  "character:awakener-0011": {
+    "url": "https://skeydb.com/database/awakeners/corposant/sprite",
+    "clips": 12
+  },
+  "character:awakener-0012": {
+    "url": "https://skeydb.com/database/awakeners/daffodil/sprite",
+    "clips": 13
+  },
+  "character:awakener-0013": {
+    "url": "https://skeydb.com/database/awakeners/doll/sprite",
+    "clips": 13
+  },
+  "character:awakener-0014": {
+    "url": "https://skeydb.com/database/awakeners/doresain/sprite",
+    "clips": 13
+  },
+  "character:awakener-0015": {
+    "url": "https://skeydb.com/database/awakeners/erica/sprite",
+    "clips": 12
+  },
+  "character:awakener-0016": {
+    "url": "https://skeydb.com/database/awakeners/faint/sprite",
+    "clips": 12
+  },
+  "character:awakener-0017": {
+    "url": "https://skeydb.com/database/awakeners/faros/sprite",
+    "clips": 12
+  },
+  "character:awakener-0018": {
+    "url": "https://skeydb.com/database/awakeners/doll-inferno/sprite",
+    "clips": 13
+  },
+  "character:awakener-0019": {
+    "url": "https://skeydb.com/database/awakeners/helot-catena/sprite",
+    "clips": 14
+  },
+  "character:awakener-0020": {
+    "url": "https://skeydb.com/database/awakeners/ramona-timeworn/sprite",
+    "clips": 12,
+    "alternate": {
+      "name": "Dreamy Vacation",
+      "clips": 12,
+      "kind": "skin"
+    }
+  },
+  "character:awakener-0021": {
+    "url": "https://skeydb.com/database/awakeners/goliath/sprite",
+    "clips": 13
+  },
+  "character:awakener-0022": {
+    "url": "https://skeydb.com/database/awakeners/hameln/sprite",
+    "clips": 12
+  },
+  "character:awakener-0023": {
+    "url": "https://skeydb.com/database/awakeners/helot/sprite",
+    "clips": 13
+  },
+  "character:awakener-0024": {
+    "url": "https://skeydb.com/database/awakeners/horla/sprite",
+    "clips": 13
+  },
+  "character:awakener-0025": {
+    "url": "https://skeydb.com/database/awakeners/jenkin/sprite",
+    "clips": 13
+  },
+  "character:awakener-0026": {
+    "url": "https://skeydb.com/database/awakeners/karen/sprite",
+    "clips": 12
+  },
+  "character:awakener-0027": {
+    "url": "https://skeydb.com/database/awakeners/kathigu-ra/sprite",
+    "clips": 12
+  },
+  "character:awakener-0028": {
+    "url": "https://skeydb.com/database/awakeners/leigh/sprite",
+    "clips": 12
+  },
+  "character:awakener-0029": {
+    "url": "https://skeydb.com/database/awakeners/lily/sprite",
+    "clips": 12
+  },
+  "character:awakener-0030": {
+    "url": "https://skeydb.com/database/awakeners/liz/sprite",
+    "clips": 15
+  },
+  "character:awakener-0031": {
+    "url": "https://skeydb.com/database/awakeners/lotan/sprite",
+    "clips": 12
+  },
+  "character:awakener-0032": {
+    "url": "https://skeydb.com/database/awakeners/miryam/sprite",
+    "clips": 14
+  },
+  "character:awakener-0033": {
+    "url": "https://skeydb.com/database/awakeners/mouchette/sprite",
+    "clips": 13
+  },
+  "character:awakener-0034": {
+    "url": "https://skeydb.com/database/awakeners/murphy/sprite",
+    "clips": 12,
+    "alternate": {
+      "name": "Candy Snatcher",
+      "clips": 12,
+      "kind": "skin"
+    }
+  },
+  "character:awakener-0035": {
+    "url": "https://skeydb.com/database/awakeners/murphy-fauxborn/sprite",
+    "clips": 14
+  },
+  "character:awakener-0036": {
+    "url": "https://skeydb.com/database/awakeners/nautila/sprite",
+    "clips": 12
+  },
+  "character:awakener-0037": {
+    "url": "https://skeydb.com/database/awakeners/nymphaea/sprite",
+    "clips": 12
+  },
+  "character:awakener-0038": {
+    "url": "https://skeydb.com/database/awakeners/ogier/sprite",
+    "clips": 12
+  },
+  "character:awakener-0039": {
+    "url": "https://skeydb.com/database/awakeners/pandia/sprite",
+    "clips": 12
+  },
+  "character:awakener-0040": {
+    "url": "https://skeydb.com/database/awakeners/pickman/sprite",
+    "clips": 12
+  },
+  "character:awakener-0041": {
+    "url": "https://skeydb.com/database/awakeners/pollux/sprite",
+    "clips": 13
+  },
+  "character:awakener-0042": {
+    "url": "https://skeydb.com/database/awakeners/ramona/sprite",
+    "clips": 14
+  },
+  "character:awakener-0043": {
+    "url": "https://skeydb.com/database/awakeners/ryker/sprite",
+    "clips": 12
+  },
+  "character:awakener-0044": {
+    "url": "https://skeydb.com/database/awakeners/salvador/sprite",
+    "clips": 13
+  },
+  "character:awakener-0045": {
+    "url": "https://skeydb.com/database/awakeners/sanga/sprite",
+    "clips": 12
+  },
+  "character:awakener-0046": {
+    "url": "https://skeydb.com/database/awakeners/sorel/sprite",
+    "clips": 12
+  },
+  "character:awakener-0047": {
+    "url": "https://skeydb.com/database/awakeners/tawil/sprite",
+    "clips": 12
+  },
+  "character:awakener-0048": {
+    "url": "https://skeydb.com/database/awakeners/thais/sprite",
+    "clips": 12
+  },
+  "character:awakener-0049": {
+    "url": "https://skeydb.com/database/awakeners/tinct/sprite",
+    "clips": 12
+  },
+  "character:awakener-0050": {
+    "url": "https://skeydb.com/database/awakeners/tulu/sprite",
+    "clips": 12
+  },
+  "character:awakener-0051": {
+    "url": "https://skeydb.com/database/awakeners/uvhash/sprite",
+    "clips": 12
+  },
+  "character:awakener-0052": {
+    "url": "https://skeydb.com/database/awakeners/wanda/sprite",
+    "clips": 12
+  },
+  "character:awakener-0053": {
+    "url": "https://skeydb.com/database/awakeners/winkle/sprite",
+    "clips": 12
+  },
+  "character:awakener-0054": {
+    "url": "https://skeydb.com/database/awakeners/xu/sprite",
+    "clips": 12
+  },
+  "character:awakener-0055": {
+    "url": "https://skeydb.com/database/awakeners/vortice/sprite",
+    "clips": 15
+  },
+  "character:awakener-0056": {
+    "url": "https://skeydb.com/database/awakeners/arachne/sprite",
+    "clips": 13
+  },
+  "character:awakener-0057": {
+    "url": "https://skeydb.com/database/awakeners/saya/sprite",
+    "clips": 12
+  },
+  "character:awakener-0058": {
+    "url": "https://skeydb.com/database/awakeners/pontos/sprite",
+    "clips": 16
+  },
+  "character:awakener-0059": {
+    "url": "https://skeydb.com/database/awakeners/lotan-cetarchon/sprite",
+    "clips": 14
+  },
+  "character:awakener-0060": {
+    "url": "https://skeydb.com/database/awakeners/caraboo/sprite",
+    "clips": 12
+  },
+  "character:awakener-0061": {
+    "url": "https://skeydb.com/database/awakeners/ogier-oathbound/sprite",
+    "clips": 14
+  },
+  "character:awakener-0062": {
+    "url": "https://skeydb.com/database/awakeners/vivian/sprite",
+    "clips": 17
+  },
+  "character:awakener-0063": {
+    "url": "https://skeydb.com/database/awakeners/tulu-godking/sprite",
+    "clips": 13,
+    "alternate": {
+      "name": "Theophany",
+      "clips": 10,
+      "kind": "form"
+    }
+  }
+}
