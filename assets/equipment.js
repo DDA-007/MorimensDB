@@ -61,19 +61,45 @@ function setPanel(group,current,version){
  });
  return `<section class="set-panel" aria-label="${esc(group.name)}套装">${setSummary(group,`<small>${esc(group.category_zh)}</small>`)}<div class="set-members" aria-label="同套造物">${items.join('')}</div></section>`
 }
+function variantLabel(v){
+ return v.label.split(' · ').map(s=>libLabel('tier',s)).join(' · ')
+}
+function relicChoices(r,selected){
+ if(r.type!=='relic'||r.details.variants.length<2)return '';
+ const groups=new Map();
+ for(const item of r.details.variants){
+  const parts=variantLabel(item).split(' · ');
+  const chapter=parts.length>1?parts.shift():item.category_zh;
+  if(!groups.has(chapter))groups.set(chapter,[]);
+  groups.get(chapter).push({item,label:parts.join(' · ')})
+ }
+ const sections=[...groups].map(([chapter,items])=>{
+  const options=items.map(({item,label})=>{
+   const current=item.id===selected.id;
+   return `<a href="${route(r)}/${item.id}" data-relic-version="${item.id}" data-tone="${esc(item.tier_zh)}" aria-label="${esc(variantLabel(item))}" ${current?'aria-current="true"':''}>${esc(label)}</a>`
+  }).join('');
+  return `<div class="relic-choice-group"><span>${esc(chapter)}</span>${options}</div>`
+ });
+ return `<nav class="relic-choices" aria-label="切换造物版本">${sections.join('')}</nav>`
+}
+function otherRelicEffects(r,others){
+ if(r.type!=='relic'||!others.length)return '';
+ const rows=others.map(item=>`<a href="${route(r)}/${item.id}" data-relic-version="${item.id}" data-tone="${esc(item.tier_zh)}">
+  <b>${esc(variantLabel(item))}${icon('right',14)}</b><span>${esc(gearText(item))}</span></a>`);
+ return `<details class="relic-compare"><summary>对照其他版本<span>${others.length}</span>${icon('down',14)}</summary>${rows.join('')}</details>`
+}
 function gearList(r){
- const rows=gearRows(r);
- return rows.map((item,i)=>{
-  const group=item.set_id&&r.details.sets.find(s=>s.id===item.set_id);
-  const pair=item.upgrade_to||item.upgraded_from;
-  const jump=pair?`<a class="quiet" href="${route(r)}/${pair}">${item.upgrade_to?'查看强化':'查看原版'}${icon('right',14)}</a>`:'';
-  const label=r.type==='relic'?relicLabel(item):item.label;
-  const modes=(item.acquisition_modes||[]).map(name=>`<a href="#relic?obtain=${encodeURIComponent(name)}">${esc(name)}</a>`);
-  const from=modes.length?`<div class="gear-origin"><span>来源</span>${modes.join('')}</div>`:'';
-  const title=label&&label!==r.role?`<header><h4>${esc(label)}</h4>${item.upgraded_from?`<small>${esc(item.name_zh)}</small>`:''}${jump}</header>`:'';
-  const panel=group&&!rows.slice(i+1).some(v=>v.set_id===group.id)?setPanel(group,r,rows.find(v=>v.set_id===group.id)):'';
-  return `<article class="gear-entry" data-variant="${item.id}" ${focusVariant===item.id?'aria-current="true"':''}>${title}<div class="effect">${rich(gearText(item))}</div>${from}<details class="lore"><summary>英文对照</summary><p>${esc(gearEnglish(item))}</p></details></article>${panel}`
- }).join('')
+ const [item,...others]=gearRows(r);
+ const group=item.set_id&&r.details.sets.find(s=>s.id===item.set_id);
+ const label=r.type==='relic'?relicLabel(item):item.label;
+ const modes=(item.acquisition_modes||[]).map(name=>`<a href="#relic?obtain=${encodeURIComponent(name)}">${esc(name)}</a>`);
+ const from=modes.length?`<div class="gear-origin"><span>来源</span>${modes.join('')}</div>`:'';
+ const title=label&&label!==r.role?`<header><h4>${esc(label)}</h4></header>`:'';
+ const panel=group?setPanel(group,r,item):'';
+ return `<article class="gear-entry" data-variant="${item.id}" ${r.type==='relic'?'aria-current="true"':''}>
+  ${title}<div class="effect">${rich(gearText(item))}</div>${from}
+  <details class="lore"><summary>英文对照</summary><p>${esc(gearEnglish(item))}</p></details>
+  ${otherRelicEffects(r,others)}</article>${panel}`
 }
 function gearScales(r){
  return gearRows(r).some(it=>it.effect_levels)||r.details.sets?.some(group=>group.bonuses.some(b=>b.effect_levels))
@@ -84,7 +110,7 @@ function gearPanel(r){
  const bar=scales?`<div class="gear-controls"><label for="gear-level">守密人等级 <b id="gear-value">Lv.${accountLevel}</b></label><div class="range-row"><button data-op="account" data-value="-1" aria-label="等级降低" ${accountLevel===1?'disabled':''}>${icon('minus',16)}</button><input id="gear-level" type="range" min="1" max="100" value="${accountLevel}"><button data-op="account" data-value="1" aria-label="等级提高" ${accountLevel===100?'disabled':''}>${icon('plus',16)}</button></div></div>`:'';
  const conditions=rows.some(it=>Object.keys(window.MORIMENS_VALUES?.[it.id]||{}).length);
  const note=conditions?'<p class="hint">基础效果 · 额外界域精通 0 · 收集加成 0%</p>':'';
- return subHead(types[r.type]+'效果'+(rows.length>1?' · '+rows.length:''))+bar+note+
+ return subHead(types[r.type]+'效果')+relicChoices(r,rows[0])+bar+note+
  `<div id="gear-effects" class="set-grid">${gearList(r)}</div>`+
  (owner.length?subHead('关联唤醒体')+`<div class="deck">${owner.map(tiny).join('')}</div>`:'')
 }
@@ -95,21 +121,34 @@ function updateGear(value){
  $('#gear-value').textContent='Lv.'+accountLevel;
  $('[data-op=account][data-value="-1"]').disabled=accountLevel===1;
  $('[data-op=account][data-value="1"]').disabled=accountLevel===100;
- const articles=$$('#gear-effects .gear-entry');
- for(const group of active.details.sets||[]){
-  for(const b of group.bonuses)$('[data-bonus-id="'+b.id+'"]').textContent=gearText(b)
+ const [selected,...others]=gearRows(active);
+ const group=selected.set_id&&active.details.sets.find(s=>s.id===selected.set_id);
+ if(group){
+  for(const b of group.bonuses)$('[data-bonus-id="'+b.id+'"]').textContent=gearText(b);
+  const badge=$('#gear-effects .set-level');
+  if(badge)badge.textContent='Lv.'+accountLevel
  }
- for(const el of $$('#gear-effects .set-level'))el.textContent='Lv.'+accountLevel;
- for(const [i,item] of gearRows(active).entries()){
-  $('.effect',articles[i]).innerHTML=rich(gearText(item));
-  $('.lore p',articles[i]).textContent=gearEnglish(item)
- }
+ const article=$('#gear-effects .gear-entry');
+ $('.effect',article).innerHTML=rich(gearText(selected));
+ $('.lore p',article).textContent=gearEnglish(selected);
+ for(const item of others)$('[data-relic-version="'+item.id+'"] span',article).textContent=gearText(item)
+}
+function relicExport(r){
+ const item=gearRows(r)[0];
+ const group=item.set_id&&r.details.sets.find(s=>s.id===item.set_id);
+ const selection={variant_id:item.id,name:relicName(r,item),label:variantLabel(item),
+  page:'index.html'+route(r)+'/'+item.id,account_level:accountLevel,effect:gearText(item),
+  acquisition_modes:item.acquisition_modes||[],set_id:group?.id||null,
+  set_bonuses:group?group.bonuses.map(b=>({pieces:b.pieces,effect:gearText(b)})):[]};
+ return {...r,selection}
 }
 function gearCopy(r){
+ const rows=gearRows(r);
+ const name=r.type==='relic'?relicName(r,rows[0]):r.name;
  const sets=(r.details.sets||[]).flatMap(s=>[s.category_zh+' · '+s.name+'套装',
   ...s.bonuses.map(b=>b.pieces+' 件　'+gearText(b)),'同套造物　'+s.member_ids.map(id=>lookup(id).name).join('、')]);
- return [r.name+' · '+types[r.type],gearScales(r)?'守密人 Lv.'+accountLevel+' · 额外界域精通 0 · 收集加成 0%':'',
- ...gearRows(r).map(item=>{
+ return [name+' · '+types[r.type],gearScales(r)?'守密人 Lv.'+accountLevel+' · 额外界域精通 0 · 收集加成 0%':'',
+ ...rows.map(item=>{
   const label=r.type==='relic'?relicLabel(item):item.label;
   return (label?'【'+label+'】':'')+(item.upgraded_from?item.name_zh+'　':'')+gearText(item)
  }),...sets,r.sources[0].url].filter(Boolean).join('\n')

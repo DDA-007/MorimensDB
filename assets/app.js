@@ -61,6 +61,7 @@ function filtered(t){
  let rows=pool.filter(r=>(t==='book'?extraTypes.includes(r.type)&&(!v.category||v.category===r.type):t==='star'?favorites.has(r.id)&&(!v.category||r.type===v.category||(v.category==='other'&&extraTypes.includes(r.type))):r.type===t)
   &&(!v.realm||v.realm===baseRealm(r))&&(!v.rarity||v.rarity===r.rarity)&&(!v.role||v.role===(r.type==='wheel'?r.details.main_stat:r.role))
   &&(t!=='book'||selectedVersion(r,v.parts))&&terms.every(w=>(r.variantText||searchCache.get(r.id)).includes(w)));
+ if(t==='book'&&(v.category==='relic'||!v.category&&terms.length))rows=groupRelicResults(rows,needle);
  const rank=r=>['本源','SSR','SR','R','N',null].indexOf(r.rarity||null);
  const score=r=>!needle?0:fold(r.name)===needle?3:fold(r.name).includes(needle)?2:[...r.aliases,...(r.details.pinyin||[])].some(a=>fold(a).includes(needle))?1:0;
  const stat=r=>v.order==='hp'?r.details.traphase_hp:r.details.pve_profile?.stats.level_snapshots.find(v=>v.level===60).community_default_primary[v.order]||0;
@@ -102,7 +103,7 @@ function card(r,mode){
 function renderResults(){
  const t=screen,v=browses[t];listing=filtered(t);
  const shown=['character','wheel'].includes(t)?listing:listing.slice(0,v.limit);
- $('#count').textContent=t==='book'&&isDirectory(v)?directoryItems.length+' 类':listing.length+(t==='character'?' 名':' 项');
+ $('#count').textContent=t==='book'&&isDirectory(v)?directoryItems.length+' 类':listing.length+(t==='character'?' 名':v.category==='relic'?' 件':' 项');
  if(t==='book'){closePeek();libraryResults(v);return}
  const reset=v.word||v.realm||v.role||v.rarity||v.order!=='default'||v.category;
  $('#results').innerHTML=listing.length?`<div class="results ${v.layout} ${t}">${shown.map(r=>card(r,v.layout)).join('')}</div>`:

@@ -116,7 +116,7 @@ function detailName(r){
  ${d.forms?ctr('形态',[0,1],Number(form),'form',i=>['神王','诞临'][i]):''}</div>`
 }
 function renderDetail(r,tab,subtab=''){
- focusVariant=r.details.variants?.find(v=>v.id===tab)?.id||'';
+ focusVariant=r.details.variants?.find(v=>v.id===tab)?.id||(r.type==='relic'?r.details.variants[0].id:'');
  const i=entryIndex(r);
  const special=['character','wheel'].includes(r.type);
  const title=context==='star'?types.star:context==='book'&&!browses.book.category?types.book:types[r.type]+(special?'图鉴':'');
@@ -431,8 +431,30 @@ function showReferences(r){
  popup('资料来源',`<div class="credit-links">${[...refs].map(([title,url])=>link(url,title)).join('')}</div>`)
 }
 function decodeSafe(url){try{return decodeURIComponent(url)}catch{return url}}
+function changeRelicVersion(link){
+ const item=active.details.variants.find(v=>v.id===link.dataset.relicVersion);
+ if(!item||item.id===focusVariant)return;
+ const opened=$('.relic-compare')?.open,english=$('#gear-effects .lore')?.open;
+ const fromCompare=link.closest('.relic-compare');
+ focusVariant=item.id;
+ history.replaceState(null,'',link.hash);routeKey=location.hash;
+ const name=displayName(active);
+ document.title=name+' · 忘却前夜图鉴';
+ $('.detail-heading').innerHTML=detailName(active);
+ const art=$('.portrait .large-art');
+ if(art){art.setAttribute('aria-label','放大'+name+'图片');$('img',art).alt=name}
+ renderChapter();
+ if(opened)$('.relic-compare').open=true;
+ if(english)$('#gear-effects .lore').open=true;
+ const choice=$('.relic-choices [aria-current=true]');
+ choice.focus({preventScroll:true});
+ if(fromCompare)choice.scrollIntoView({block:'nearest'})
+}
 function detailClick(el,event){
  const d=el.dataset,a=d.action,r=active;
+ if(d.relicVersion&&r.type==='relic'&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
+  event.preventDefault();changeRelicVersion(el);return
+ }
  if(d.face){facePreview(d.face,d.original==='true'||(d.original==null&&!!$('.face-large[aria-pressed=true]',modal)));return}
  if(d.term){const t=lookup(d.term);if(modal.open){const info=el.parentElement.querySelector('.term-note');if(info)info.remove();const tip=document.createElement('span');tip.className='term-note';tip.textContent=t.summary;el.parentElement.appendChild(tip);return}popup(t.name,`<p class="reading">${esc(t.summary)}</p>`);return}
  if(d.skill){skillDetail(d.skill);return}
@@ -466,7 +488,7 @@ function detailClick(el,event){
   case 'motion':popup(r.name+' · 动作',r.animations.filter(a=>a.kind==='local').map(m=>`<h4>${esc(m.variant_label)}</h4>${/\.webm$|\.mp4$/i.test(m.path)?`<video controls loop muted src="${esc(m.path)}"></video>`:`<img ${imageAttrs(m.path)} alt="${esc(m.variant_label)}">`}`).join(''),'wide');break;
   case 'copy':copyText(dataForCopy(r));break;
   case 'copyBudget':copyText(materialText(r));break;
-  case 'export':saveJson(r.name,r);break;
+  case 'export':if(r.type==='relic')saveJson(displayName(r),relicExport(r));else saveJson(r.name,r);break;
   case 'compare':comparePopup();break;
   case 'sources':showReferences(currentTab==='pvp'?linked(r,'pvp_kit')[0]:r);break;
  }

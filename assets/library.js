@@ -44,7 +44,7 @@ function subjectIcon(r){
 function libraryVersions(r){
  const d=r.details;
  switch(r.type){
- case 'relic':return d.variants.map(v=>({source:v.category_zh,group:v.group_zh,tier:v.tier_zh,quality:v.rarity,origin:d.realm_label,obtain:v.acquisition_modes,variant:v}));
+ case 'relic':return d.variants.map(v=>({recordId:r.id,source:v.category_zh,group:v.group_zh,tier:v.tier_zh,quality:v.rarity,origin:d.realm_label,obtain:v.acquisition_modes,variant:v}));
  case 'posse':return [{group:d.classification_zh,origin:d.realm_label,owner:d.owner}];
  case 'covenant':return [{stat:r.role,obtain:d.acquisition_group}];
  case 'orison':return d.variants.map(v=>({tier:v.tier,variant:v}));
@@ -120,7 +120,23 @@ function matchParts(spec,parts,skip=''){
 function selectedVersion(r,values={}){
  return r.picked?(matchParts(r.picked,values)?r.picked:null):versions.get(r.id).find(row=>matchParts(row,values))
 }
-// Place each base relic next to its upgrade in chapter and set order.
+// Match text and all facets on the same variant before counting and paging by relic ID.
+function groupRelicResults(rows,needle){
+ const results=[],seen=new Map();
+ for(const row of rows){
+  if(row.type!=='relic'||!row.picked){results.push(row);continue}
+  let entry=seen.get(row.id);
+  if(!entry){
+   entry={...row,matchedVariants:[]};
+   seen.set(row.id,entry);results.push(entry)
+  }else if(needle&&fold(row.name)===needle&&fold(entry.name)!==needle){
+   Object.assign(entry,row)
+  }
+  entry.matchedVariants.push(row.picked.variant)
+ }
+ return results
+}
+// The default representative follows chapter order, then set order, with the base form first.
 function relicPosition(r){
  const v=r.picked.variant;
  const group=v.set_id&&r.details.sets.find(g=>g.id===v.set_id);
@@ -184,7 +200,7 @@ function librarySourceButton(v,key,value,n,primary){
  const owner=key==='owner'&&actorsByName.get(value);
  const art=owner?`<img loading="lazy" alt="" ${imageAttrs(owner.details.portrait)}>`:key==='origin'&&value&&realms[value]?sigil(value):key==='position'&&value?icon(positionIcon[value],15):'';
  const color=key==='tier'&&value?`<i class="quality-mark" data-tone="${esc(value)}"></i>`:'';
- return `<button type="button" data-part="${key}" data-val="${esc(value)}" aria-pressed="${selected}" title="${esc(label)} · ${n} 项" ${n||selected?'':'disabled'}>${art}${color}${esc(label)}${primary?`<small>${n}</small>`:''}</button>`
+ return `<button type="button" data-part="${key}" data-val="${esc(value)}" aria-pressed="${selected}" title="${esc(label)} · ${n} ${v.category==='relic'?'件':'项'}" ${n||selected?'':'disabled'}>${art}${color}${esc(label)}${primary?`<small>${n}</small>`:''}</button>`
 }
 function libraryBar(v){
  const fields=libraryFields(v.category),pool=libraryScopes.get(v.category)||[];
@@ -199,8 +215,15 @@ function libraryBar(v){
   const available=exclusive?pool:all.filter(row=>matchParts(row,v.parts,k));
   const values=libraryChoices(all,k,order);
   if(!values.length||!primary&&values.length===1&&!v.parts[k]&&(k==='quality'||all.every(row=>asList(row[k]).length)))continue;
-  const counts=new Map();
-  for(const row of available)for(const s of asList(row[k]))counts.set(s,(counts.get(s)||0)+1);
+  const counts=new Map(),total=new Set();
+  for(const row of available){
+   const id=row.recordId||row;
+   total.add(id);
+   for(const s of asList(row[k])){
+    if(!counts.has(s))counts.set(s,new Set());
+    counts.get(s).add(id)
+   }
+  }
   const selected=asList(v.parts[k]);
   const restrict=k==='owner'&&values.length>12;
   const choices=restrict?values.filter(s=>counts.has(s)||selected.includes(s)):values;
@@ -210,8 +233,8 @@ function libraryBar(v){
   const list=short?choices.filter((s,i)=>i<limit||selected.includes(s)):choices;
   const visible=short?`展开 ${choices.length} 人`:'收起';
   const more=restrict&&choices.length>limit?`<button data-action="more-owners" class="owner-more" aria-expanded="${!short}">${visible}${icon(short?'down':'up',13)}</button>`:'';
-  const clear=librarySourceButton(v,k,'',available.length,primary);
-  const content=list.map(s=>librarySourceButton(v,k,s,counts.get(s)||0,primary)).join('');
+  const clear=librarySourceButton(v,k,'',total.size,primary);
+  const content=list.map(s=>librarySourceButton(v,k,s,counts.get(s)?.size||0,primary)).join('');
   const hint=exclusive||title.length>2?'':'<small>多选</small>';
   lines.push({k,title,length:selected.length,html:`<div id="lib-${k}" class="lib-line ${primary?'library-primary':''}" role="group" aria-label="${title}${exclusive?'':'，可多选'}">
    <span class="lib-name">${title}${hint}</span><div class="lib-picks">${clear}${content}${more}</div></div>`})
@@ -241,7 +264,7 @@ function libraryTools(v,total,pages){
  const sets=relic?`<button class="sets-btn" data-action="show-sets" aria-haspopup="dialog">${icon('relic',16)}套装一览</button>`:'';
  const toggle=libraryFields(v.category).length?`<button class="filter-btn" data-action="toggle-filter" aria-controls="lib-controls" aria-expanded="${!v.folded}">${icon('filter',15)}<span>${v.folded?'筛选':'收起筛选'}</span>${icon(v.folded?'down':'up',13)}</button>`:'';
  const pager=pages>1?`<div class="lib-mini-pager">${pageButton(v.page-1,pages,'上一页','left')}<span>${v.page} / ${pages}</span>${pageButton(v.page+1,pages,'下一页','right')}</div>`:'';
- return `<div class="lib-stat">${!v.category&&!v.word?'<span>全部资料</span>':''}<strong>${total}</strong> 项</div>${toggle}${sets}
+ return `<div class="lib-stat">${!v.category&&!v.word?'<span>全部资料</span>':''}<strong>${total}</strong> ${relic?'件':'项'}</div>${toggle}${sets}
   <div class="lib-sort" role="group" aria-label="排序">${icon('sort',16)}${sort}</div>
   <div class="lib-views" role="group" aria-label="视图">${views}</div>${pager}`
 }
@@ -344,13 +367,37 @@ function libraryClick(el,v){
  }
  return true
 }
+function matchedUpgrade(r,v){
+ if(v.upgrade_to)return r.matchedVariants?.find(item=>item.id===v.upgrade_to);
+ if(v.tier==='Base')return r.matchedVariants?.find(item=>item.category_zh===v.category_zh&&item.tier==='Upgraded');
+ if(v.tier_zh==='银'&&v.name_zh)return r.matchedVariants?.find(item=>
+  item.category_zh===v.category_zh&&item.tier_zh==='金'&&item.name_zh===v.name_zh+'+')
+}
+function tierWord(tier){
+ return ({银:'<i>白</i>银',金:'<i>黄</i>金',初始:'初<i>始</i>',强化:'强<i>化</i>'})[tier]||esc(tier)
+}
+function relicEffects(base,upgrade){
+ // Highlight a change only when both descriptions use the same wording.
+ const items=[base,upgrade],parts=items.map(v=>gearText(v).split(/(\d+(?:\.\d+)?%?)/));
+ const same=parts[0].length===parts[1].length&&parts[0].every((s,i)=>i%2||s===parts[1][i]);
+ const effects=items.map((v,n)=>{
+  const text=parts[n].map((s,i)=>same&&i%2&&s!==parts[1-n][i]?`<em>${esc(s)}</em>`:esc(s)).join('');
+  return `<span class="tier-effect" data-tone="${esc(v.tier_zh)}"><b>${esc(libLabel('tier',v.tier_zh))}</b><span>${text}</span></span>`
+ });
+ return `<p class="tier-comparison">${effects.join('')}</p>`
+}
 function relicTile(r,v){
- const caption=r.name.replace(/^维度影像[·・]/,''),tag=libLabel('tier',v.tier_zh),group=relicGroupName(v);
- const small=v.category_zh==='维度影像'?r.details.realm_label:v.set_id?group:v.category_zh==='时灵摆'||v.label.split(' · ').length>2?v.label:v.category_zh;
+ const caption=r.name.replace(/^维度影像[·・]/,''),group=relicGroupName(v);
+ const pair=matchedUpgrade(r,v);
+ const tag=pair?`<span class="tier-chain"><span>${tierWord(v.tier_zh)}</span>${icon('right',12)}<span>${tierWord(pair.tier_zh)}</span></span>`:esc(libLabel('tier',v.tier_zh));
+ const label=pair?variantLabel(v)+' → '+libLabel('tier',pair.tier_zh)+(group?' · '+group:''):relicLabel(v);
+ const count=r.matchedVariants?.filter(item=>item.category_zh===v.category_zh).length;
+ const small=v.category_zh==='维度影像'?r.details.realm_label:v.set_id?group:pair?v.label.split(' · ')[0]:count>1?count+' 个版本':
+  v.category_zh==='时灵摆'||v.label.split(' · ').length>2?v.label:[v.category_zh,group].filter(Boolean).join(' · ');
  const tone=esc(v.tier_zh);
  return `<article class="library-card relic relic-tile" data-tone="${tone}">
-  <a href="${route(r)}/${v.id}" data-preview="${v.id}" aria-label="查看${esc(caption)}，${esc(relicLabel(v))}">
-   <span class="tile-tag">${esc(tag)}</span>
+  <a href="${route(r)}/${v.id}" data-preview="${v.id}" aria-label="查看${esc(caption)}，${esc(label)}">
+   <span class="tile-tag">${tag}</span>
    <div class="tile-picture">${r.image?.path?`<img loading="lazy" alt="" ${imageAttrs(r.image.path)}>`:icon('relic',34)}</div>
    <h3>${esc(caption)}</h3><small>${esc(small)}</small>
   </a>${starBtn(r)}</article>`
@@ -360,19 +407,24 @@ function libraryRow(r){
  const chosen=screen==='book'&&(r.picked||Object.keys(v.parts).length);
  const spec=selectedVersion(r,chosen?v.parts:{}),version=spec?.variant;
  if(screen==='book'&&r.type==='relic'&&pageLayout(v)==='tiles'&&version)return relicTile(r,version);
+ const pair=chosen&&r.type==='relic'&&matchedUpgrade(r,version);
  const art=(r.type==='orison'&&chosen&&version?.image)||d.portrait||r.image?.path;
  let label=r.role||types[r.type],text=r.summary||d.description_en||'';
  if(r.type==='posse')label=[d.classification_zh,d.realm_label,...d.owner||[]].filter(Boolean).join(' · ');
- if(r.type==='relic')label=chosen?[relicLabel(version),version.rarity].filter(Boolean).join(' · '):[...d.categories_zh,...(d.sets||[]).map(s=>s.name+'套装')].join(' · ');
+ if(r.type==='relic'){
+  const labels=pair?[version.label.split(' · ')[0],relicGroupName(version)]:chosen?[relicLabel(version),version.rarity]:[...d.categories_zh,...(d.sets||[]).map(s=>s.name+'套装')];
+  label=labels.filter(Boolean).join(' · ')
+ }
  if(r.type==='orison')label=chosen?version.tier:d.variants.map(t=>t.tier).join(' · ');
  if(r.type==='enemy')label=[d['阶层'],d['怪物类型']].filter(Boolean).join(' · ');
  if(r.type==='mode')label=spec.play;
- if(chosen&&version)text=r.type==='relic'?gearText(version):version.effect;
+ if(chosen&&version&&!pair)text=r.type==='relic'?gearText(version):version.effect;
+ const body=pair?relicEffects(version,pair):`<p>${esc(text)}</p>`;
  const name=pvp?lookup(d.character_id).name:r.name;
  const meta=pvp?`<span class="kit-role">${icon(subjectIcon(r),15)}${esc(r.role)}</span><span class="kit-hp">${icon('heart',14)}${num(d.traphase_hp)}</span>`:esc(label);
  return `<article class="row-card library-card ${r.type}" ${pvp?'data-position="'+r.role+'"':''}><a href="${route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(name)}"><div class="row-art">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r),30)}</div>
  <div class="row-title"><h3>${esc(name)}</h3><small>${meta}</small></div><div class="row-label">${esc(pvp?r.realm:version?.name_en||d.name_en||types[r.type])}</div>
- <p>${esc(text)}</p>${icon('right',18)}</a>${starBtn(r)}</article>`
+ ${body}${icon('right',18)}</a>${starBtn(r)}</article>`
 }
 function closePeek(){
  const popup=$('#relic-peek');
@@ -381,13 +433,15 @@ function closePeek(){
  popup.remove()
 }
 function previewRelic(el){
- const r=libraryPools.get('relic').find(row=>row.picked.variant.id===el.dataset.preview);
+ const r=listing.find(row=>row.picked?.variant.id===el.dataset.preview);
  if(!r||modal.open||innerWidth<=700)return;
  closePeek();
- const v=r.picked.variant,group=v.set_id&&r.details.sets.find(g=>g.id===v.set_id);
+ const v=r.picked.variant,group=v.set_id&&r.details.sets.find(g=>g.id===v.set_id),pair=matchedUpgrade(r,v);
  const box=document.createElement('aside');
  box.id='relic-peek';box.setAttribute('role','tooltip');
- box.innerHTML=`<small>${esc(relicLabel(v))}</small><h3>${esc(r.name)}</h3><p>${esc(gearText(v))}</p>${group?setBonusRows(group):''}`;
+ const effect=pair?relicEffects(v,pair):`<p>${esc(gearText(v))}</p>`;
+ const label=pair?[v.label.split(' · ')[0],relicGroupName(v)].filter(Boolean).join(' · '):relicLabel(v);
+ box.innerHTML=`<small>${esc(label)}</small><h3>${esc(r.name)}</h3>${effect}${group?setBonusRows(group):''}`;
  main.append(box);el.setAttribute('aria-describedby',box.id);
  const b=el.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
  box.style.left=Math.max(8,b.right+15+w<document.documentElement.clientWidth?b.right+10:b.left-w-10)+'px';
