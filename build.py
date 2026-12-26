@@ -154,7 +154,61 @@ def load_catalog(path):
                     raise ValueError(f"{key}: source needs nonempty {field}")
             if not checked_date(source.get("accessed_at")):
                 raise ValueError(f"{key}: source accessed_at needs an ISO date or timezone-aware timestamp")
+    validate_reader_links(cat)
     return cat
+
+
+def validate_reader_links(cat):
+    """Keep card paths local and verify membership against the specific relic variant."""
+    groups, owners = {}, {}
+    for row in cat["records"]:
+        d, key = row["details"], row["id"]
+        p = d.get("pve_profile", {})
+        for section in ("cards", "exalts", "derived_cards", "enlightens", "traphase_cards"):
+            cards = (d if section == "traphase_cards" else p).get(section, [])
+            for q in cards:
+                path = q.get("card_image")
+                if not path and not d.get("card_image") and not q.get("card_image_kind"):
+                    continue
+                if section == "enlightens" and q.get("slot") != "OverExalt" and not path:
+                    continue
+                if not isinstance(path, str) or not IMAGE_RE.fullmatch(path) or ".." in path:
+                    raise ValueError(f"{key}: invalid {section} card image")
+                if q.get("card_image_kind") not in ("awakener", "shared", "dedicated"):
+                    raise ValueError(f"{key}: unknown card image kind")
+                if q.get("card_image_source") and not checked_url(q["card_image_source"]):
+                    raise ValueError(f"{key}: invalid card image source")
+                if q["card_image_kind"] != "dedicated" and d.get("card_image", path) != path:
+                    raise ValueError(f"{key}: mismatched character artwork")
+        if row["type"] != "relic":
+            continue
+        variants = {v["id"]: v for v in d.get("variants", [])}
+        local = {s["id"]: s for s in d.get("sets", [])}
+        if set(local) != {v["set_id"] for v in variants.values() if "set_id" in v}:
+            raise ValueError(f"{key}: wrong set for variants")
+        for sid, group in local.items():
+            if groups.setdefault(sid, group) != group:
+                raise ValueError(f"{sid}: inconsistent set data")
+            if [b["pieces"] for b in group["bonuses"]] != [3, 6] or not checked_url(group["source_url"]):
+                raise ValueError(f"{sid}: check bonuses or source")
+            owners.setdefault(sid, set()).add(key)
+        for v in variants.values():
+            if "set_id" not in v:
+                continue
+            group = local[v["set_id"]]
+            if (v["category_zh"], v["group_zh"]) != (group["category_zh"], group["name"]):
+                raise ValueError(f"{key}: wrong chapter or set name")
+            if v["set_points"] not in (1, 2):
+                raise ValueError(f"{key}: invalid membership weight")
+            for field, other in (("upgrade_to", "upgraded_from"), ("upgraded_from", "upgrade_to")):
+                if field in v:
+                    pair = variants.get(v[field], {})
+                    if pair.get(other) != v["id"] or pair.get("set_id") != v["set_id"]:
+                        raise ValueError(f"{key}: inconsistent upgrade pair")
+    for sid, group in groups.items():
+        members = group["member_ids"]
+        if len(members) != len(owners[sid]) or set(members) != owners[sid]:
+            raise ValueError(f"{sid}: membership does not match relics")
 
 
 def iter_skills(cat):
@@ -217,6 +271,31 @@ def save_sqlite(path, cat, atlas, skills):
         );
         CREATE INDEX skill_owner ON skills(character_id,section,position);
         CREATE INDEX skill_name ON skills(name);
+        CREATE VIEW card_faces AS
+          SELECT character_id, id AS card_id, section, position, name,
+                 json_extract(record_json,'$.card_image') AS image,
+                 json_extract(record_json,'$.card_image_kind') AS image_kind
+          FROM skills WHERE section IN ('cards','exalts','derived_cards')
+          UNION ALL
+          SELECT json_extract(r.details_json,'$.character_id'), r.id || '/' || (c.key + 1),
+                 'traphase_cards', c.key + 1, json_extract(c.value,'$.name_zh'),
+                 json_extract(c.value,'$.card_image'), json_extract(c.value,'$.card_image_kind')
+          FROM records r, json_each(r.details_json,'$.traphase_cards') c WHERE r.type='pvp_kit';
+        CREATE VIEW relic_set_members AS
+          SELECT json_extract(v.value,'$.set_id') AS set_id,
+                 json_extract(v.value,'$.group_zh') AS set_name, r.id AS relic_id,
+                 json_extract(v.value,'$.id') AS variant_id, json_extract(v.value,'$.name_zh') AS name,
+                 json_extract(v.value,'$.tier_zh') AS tier, json_extract(v.value,'$.set_points') AS set_points,
+                 json_extract(v.value,'$.upgrade_to') AS upgrade_to,
+                 json_extract(v.value,'$.upgraded_from') AS upgraded_from
+          FROM records r, json_each(r.details_json,'$.variants') v
+          WHERE r.type='relic' AND json_extract(v.value,'$.set_id') IS NOT NULL;
+        CREATE VIEW relic_set_bonuses AS
+          SELECT json_extract(g.value,'$.id') AS set_id, json_extract(g.value,'$.name') AS set_name,
+                 json_extract(b.value,'$.pieces') AS pieces, json_extract(b.value,'$.effect') AS effect,
+                 b.value AS bonus_json
+          FROM records r, json_each(r.details_json,'$.sets') g, json_each(g.value,'$.bonuses') b
+          WHERE r.type='relic' AND r.id=json_extract(g.value,'$.member_ids[0]');
         CREATE TABLE wheel_levels(
           wheel_id TEXT NOT NULL REFERENCES records(id), enhance INTEGER NOT NULL,
           effect_rank INTEGER NOT NULL, main_stat TEXT, stat_value TEXT,

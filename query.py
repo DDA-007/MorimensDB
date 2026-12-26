@@ -56,6 +56,10 @@ def search(con, query="", *, limit=20, offset=0, **filters):
             where.append("json_extract(summary_json,'$.series') IS NOT '测试'")
     for key in ("chapter", *STAGE_FIELDS):
         val = filters.get(key)
+        if key == "difficulty" and str(val).upper() == "G":
+            # Only G-coded stages matched this legacy filter. Earlier periods also have 癫狂.
+            where.append("category='融灾' AND json_extract(summary_json,'$.label') GLOB 'G[1-5]'")
+            continue
         if val is not None:
             where.append(f"json_extract(summary_json,'$.{key}')=?")
             params.append(val)
@@ -99,7 +103,8 @@ def record(con, key):
 
 def skill_summary(skill, level=None):
     doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
-                                 "keywords", "max_level", "wording") if skill.get(k) is not None}
+                                 "keywords", "max_level", "wording", "card_image", "card_image_kind",
+                                 "card_image_source") if skill.get(k) is not None}
     effects = skill["effects"]
     if level is None:
         doc["effects"] = effects
@@ -137,6 +142,7 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
     if any(v is not None and v < 1 for v in (layout, step, segment, group_id, limit)) or offset < 0:
         raise ValueError("布局、步骤、分段、分支和条数从 1 开始，偏移量不能为负。")
     result = {k:row[k] for k in ("id", "name", "category", "chapter", "label", "kind", "source_url", "snapshot")}
+    result.update({k:row[k] for k in STAGE_FIELDS if k in row})
     if "initial_relics" in row:
         result["initial_relics"] = row["initial_relics"]
     result["position_count"] = len(row["node_list"])
@@ -207,6 +213,24 @@ def stage_nodes(con, key, **filters):
     return map_locations(record(con, key), **filters)
 
 
+def relic_sets(con, details, level):
+    """A set belongs only to the variants whose set_id matches, even on a shared record."""
+    result = []
+    for group in details.get("sets", []):
+        members = []
+        for key in group["member_ids"]:
+            rec = record(con, key)
+            variants = [v for v in rec["details"]["variants"] if v.get("set_id") == group["id"]]
+            members.append(dict(id=key, name=rec["name"], variants=[
+                dict(id=v["id"], name=v["name_zh"], tier=v["tier_zh"], set_points=v["set_points"],
+                     page="index.html#" + key.replace(":", "/", 1) + "/" + v["id"]) for v in variants]))
+        bonuses = [dict(pieces=b["pieces"], effect=read_effect(b, level)["effect"]) for b in group["bonuses"]]
+        result.append(dict(id=group["id"], name=group["name"], category=group["category_zh"],
+                           bonuses=bonuses, account_level=100 if level is None else level, members=members,
+                           source_url=group["source_url"]))
+    return result
+
+
 def section_data(con, row, section, level=None):
     details = row.get("details", {})
     p = details.get("pve_profile", {})
@@ -239,9 +263,15 @@ def section_data(con, row, section, level=None):
     if section == "initial_relics" and row["type"] == "stage":
         out = []
         for item in row.get("initial_relics", []):
-            variants = record(con, item["id"])["details"]["variants"]
+            relic = record(con, item["id"])["details"]
+            variants = relic["variants"]
             variant = next(v for v in variants if v["id"] == item["variant_id"])
-            out.append(dict(item, **read_effect(variant, level)))
+            view = dict(item, **read_effect(variant, level))
+            if "set_id" in item:
+                group = next(g for g in relic["sets"] if g["id"] == item["set_id"])
+                view["set_bonuses"] = [dict(pieces=b["pieces"], effect=read_effect(b, level)["effect"])
+                                       for b in group["bonuses"]]
+            out.append(view)
         return out
     if section == "dimensional_image" and row["type"] == "character":
         if key := details.get("dimensional_image_id"):
@@ -249,14 +279,20 @@ def section_data(con, row, section, level=None):
             variant = image["details"]["variants"][0]
             return dict(id=key, name=image["name"], variant_id=variant["id"], **read_effect(variant, level))
         return None
+    if section == "sets" and row["type"] == "relic":
+        return relic_sets(con, details, level)
     if section in ("effect", "variants") and row["type"] in ("relic", "posse"):
-        variants = [dict(id=v["id"], label=v["label"], **read_effect(v, level))
+        keys = ("id", "label", "name_zh", "category_zh", "tier_zh", "group_zh", "set_id",
+                "set_points", "upgrade_to", "upgraded_from")
+        variants = [dict({k:v[k] for k in keys if k in v}, **read_effect(v, level))
                     for v in details.get("variants", [])]
         if section == "variants":
             return variants if level is not None else details.get("variants", [])
         result = read_effect(details, level)
         if variants:
             result["variants"] = variants
+        if details.get("sets"):
+            result["sets"] = relic_sets(con, details, level)
         return result
     if section in ("variants", "sets", "map_encounters"):
         return details.get(section)
@@ -316,6 +352,8 @@ def get(con, key, section=None, level=None):
             result["source_url"] = viewer["source_url"]
         if result["data"]["local_videos"]:
             result["note"] = "local_videos 中的 src 相对于图鉴根目录，可直接播放。"
+    if section == "sets" and row["type"] == "relic" and result["data"]:
+        result["source_url"] = result["data"][0]["source_url"]
     if section == "builds" and result["data"]:
         result["source_url"] = result["data"][0]["source_url"]
         result["note"] = "SKeyDB 社区推荐方案，角色与命轮的资料关联另见 related。"
@@ -364,7 +402,7 @@ def main(argv=None):
     for field in ("type", "realm", "rarity", "role", "category", "chapter"):
         parser.add_argument("--"+field, help=f"按 {field} 筛选")
     parser.add_argument("--mode-scope", "--mode", choices=MODES)
-    parser.add_argument("--difficulty", help="难度或危险等级，如 困难、SSS、G、12")
+    parser.add_argument("--difficulty", help="难度或危险等级，如 困难、SSS、癫狂、12")
     parser.add_argument("--series", help="关卡组，如 轮转间隙、月沼之镜、幻梦深潜")
     parser.add_argument("--zone", help="无光之境界域路线，如 深海之遗")
     parser.add_argument("--enemy", help="按完整敌人名称筛选关卡，保留「」等符号")

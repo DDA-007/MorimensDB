@@ -43,8 +43,8 @@ function lastStagePage(){
 function stageSearchKey(s){
  return [s.id,s.name,s.code,s.chapter,s.category,s.label,s.series,s.zone,
   s.chapter_number!=null?'第'+s.chapter_number+'章':'',s.wave?'第'+s.wave+'波':'',
-  s.variant?'版本'+s.variant:'',s.wave&&s.difficulty==='G'?'G档':'',
-  'Lv'+s.level,...(s.initial_relics||[]).flatMap(r=>[r.name,r.label]),...s.node_names,...s.enemy_ids.map(i=>atlas.enemies[i].name)].map(fold).join(' ')
+  s.variant?'版本'+s.variant:'',s.difficulty,s.wave&&s.label.startsWith('G')?'G档':'',
+  'Lv'+s.level,...(s.initial_relics||[]).flatMap(r=>[r.name,r.label,r.group_zh,...(lookup(r.id)?.aliases||[])]),...s.node_names,...s.enemy_ids.map(i=>atlas.enemies[i].name)].map(fold).join(' ')
 }
 function categoryFilter(category,word='',enemy=''){
  const f={...defaultStageFilter(),category,word,enemy};
@@ -103,7 +103,7 @@ function renderStageList(reveal=false){
 function stageCaption(s){
  if(s.category==='无光之境')return '第 '+s.floor+' 层'+(s.variant?' · 轮转 '+s.variant:' · 间隙');
  if(s.category==='日常挑战'&&s.style)return s.chapter+' · 风格 '+s.style+' · 难度 '+s.difficulty;
- if(s.category==='融灾'&&s.difficulty==='G')return s.chapter+' · G 档 · '+s.label;
+ if(s.category==='融灾'&&s.label.startsWith('G'))return s.chapter;
  if(s.category==='记忆回廊')return s.chapter;
  return [s.chapter,s.label!==s.name?s.label.replace('关卡组@',''):''].filter(Boolean).join(' · ')||s.category
 }
@@ -241,14 +241,24 @@ function initialArt(item){
  const path=byId.get(item.id)?.image?.path;
  return path?`<img ${imageAttrs(path)} alt="">`:icon('wheel',30)
 }
+function initialVersion(item){
+ const record=byId.get(item.id),v=record.details.variants.find(v=>v.id===item.variant_id);
+ return {v,group:v.set_id&&record.details.sets.find(g=>g.id===v.set_id)}
+}
+function initialExport(item){
+ const {v,group}=initialVersion(item);
+ const result={...item,account_level:accountLevel,effect:gearText(v)};
+ if(group)result.set_bonuses=group.bonuses.map(b=>({pieces:b.pieces,effect:gearText(b)}));
+ return result
+}
 function initialStrip(s){
  if(!s.initial_relics?.length)return '';
- return `<section class="initial-strip" aria-label="初始造物"><h3>初始造物</h3><div>${s.initial_relics.map((item,i)=>`<button data-initial="${i}" aria-haspopup="dialog">${initialArt(item)}<span>${esc(item.name)}<small>${esc(item.label)}</small></span>${icon('right',14)}</button>`).join('')}</div></section>`
+ return `<section class="initial-strip" aria-label="初始造物"><h3>初始造物</h3><div>${s.initial_relics.map((item,i)=>`<button data-initial="${i}" aria-haspopup="dialog">${initialArt(item)}<span>${esc(item.name)}<small>${esc(relicLabel(initialVersion(item).v))}</small></span>${icon('right',14)}</button>`).join('')}</div></section>`
 }
 function initialPopup(item){
- const record=byId.get(item.id),v=record.details.variants.find(v=>v.id===item.variant_id);
+ const {v,group:g}=initialVersion(item);
  const scaled=Object.values(v.effect_args).some(x=>x.kind!=='fixed');
- popup(item.name,`<div class="initial-info"><div>${initialArt(item)}<span>${esc(item.label)}${scaled?' · 守密人 Lv.'+accountLevel:''}</span></div><p>${esc(gearText(v))}</p><a class="btn" href="#${item.id.replace(':','/')}/${item.variant_id}">造物详情 ${icon('right',15)}</a></div>`)
+ popup(item.name,`<div class="initial-info"><div>${initialArt(item)}<span>${esc(relicLabel(v))}${scaled?' · 守密人 Lv.'+accountLevel:''}</span></div><p>${esc(gearText(v))}</p>${g?`<section class="set-panel">${setSummary(g)}</section>`:''}<a class="btn" href="#${item.id.replace(':','/')}/${item.variant_id}">造物详情 ${icon('right',15)}</a></div>`)
 }
 function nodeInfo(id){
  const node=atlas.nodes[id],kind=atlas.node_types[node.type];
@@ -422,6 +432,7 @@ function namedMapNodes(s=stage){
 }
 function exportStage(){
  const {search,...data}=stage;
+ if(data.initial_relics)data.initial_relics=data.initial_relics.map(initialExport);
  const subset=(table,ids)=>Object.fromEntries([...new Set(ids)].map(k=>[k,table[k]]));
  const groups=subset(atlas.groups,stage.segments?.flatMap(v=>v.groups)||[]);
  const layouts=subset(atlas.layouts,stage.layouts||[]);
@@ -451,7 +462,10 @@ function stageText(index){
  const place=mapKinds[s.kind]+(s.kind==='hex'?' · 布局 '+(mapLayout+1)+' · 横坐标向右，纵坐标向上':s.kind==='branch'?' · 当前选择的分支':'');
  const nodes=index==null?mapNodes:[mapNodes[index]];
  const rows=nodes.map(n=>n.coord+'　'+nodeSummary(n,true)+(index==null?'':'\n'+[...new Set(n.options.map(o=>o.text||atlas.node_types[o.type]?.[1]).filter(Boolean))].join('\n')));
- const initial=(s.initial_relics||[]).map(r=>'初始造物　'+r.name+'（'+r.label+'）　'+r.effect);
+ const initial=(s.initial_relics||[]).map(item=>{
+  const {v,group:g}=initialVersion(item);
+  return ['初始造物　'+item.name+'（'+relicLabel(v)+'）　'+gearText(v),...(g?g.bonuses.map(b=>g.name+' '+b.pieces+' 件　'+gearText(b)):[])].join('\n')
+ });
  return [label,...initial,place,...rows,'来源　'+atlas.meta.source].join('\n')
 }
 function showNodeList(){

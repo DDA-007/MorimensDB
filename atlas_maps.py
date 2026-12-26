@@ -23,8 +23,8 @@ def stage_fields(stage):
         chapter_no, stage_no = map(int, number.split("-"))
         return dict(difficulty=difficulty, chapter_number=chapter_no, stage_number=stage_no)
     if cat == "融灾":
-        # F is the SSS group. G has a placeholder in the source name, so keep its code.
-        diff = name.split("·")[-1].removeprefix("危险等级") if "·" in name else text[0]
+        # G1–G5 use the localized difficulty placeholder @4. Keep the raw map code in label.
+        diff = "癫狂" if text.startswith("G") else name.split("·")[-1].removeprefix("危险等级")
         return dict(difficulty=diff, wave=int(text[1:]))
     if cat == "日常挑战":
         match = re.search(r"风格(\d+)难度(\d+)$", text)
@@ -103,9 +103,16 @@ def relic_lookup(index, catalog):
         variant = next((v for v in record["details"]["variants"] if v["id"] == ref["variant_id"]), None)
         if not variant or not variant.get("effect"):
             raise ValueError(f"Missing starting relic variant for game ID {game_id}")
-        result[int(game_id)] = dict(game_id=int(game_id), id=record["id"], variant_id=variant["id"],
-                                    name=ref.get("name", record["name"]), label=variant["label"],
-                                    effect=variant["effect"], account_level=100)
+        item = dict(game_id=int(game_id), id=record["id"], variant_id=variant["id"],
+                    name=ref.get("name", variant.get("name_zh", record["name"])), label=variant["label"],
+                    effect=variant["effect"], account_level=100)
+        for field in ("group_zh", "set_id", "set_points", "upgraded_from", "upgrade_to"):
+            if field in variant:
+                item[field] = variant[field]
+        if "set_id" in item:
+            group = next(g for g in record["details"]["sets"] if g["id"] == item["set_id"])
+            item["set_bonuses"] = [dict(pieces=b["pieces"], effect=b["effect"]) for b in group["bonuses"]]
+        result[int(game_id)] = item
     return result
 
 
@@ -140,6 +147,8 @@ def build_atlas(root=ROOT / "sources" / "maps", cutoff=SNAPSHOT, catalog=None):
             continue
         # @N is an in-game placeholder. Retain the raw value for audit.
         clean = re.sub(r"·?@\d+", "", x["n"]) or x["n"]
+        if x["c"] == "融灾" and stage_label(x).startswith("G") and "癫狂" not in clean:
+            clean += "·癫狂"
         stage = dict(id=x["id"], name=clean, category=x["c"], chapter=x["s"],
                      code=x["cn"], label=stage_label(x), level=x["lv"], kind=kind)
         stage.update(stage_fields(stage))

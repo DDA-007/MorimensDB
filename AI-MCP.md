@@ -29,12 +29,13 @@ python query.py --type stage --enemy "「赐福者」"
 python query.py --type stage --category 主线 --chapter 忘却篇 --chapter-number 1 --stage-number 6 --difficulty 困难
 python query.py --type stage --category 日常挑战 --chapter 星辰篇 --style 24 --difficulty 12
 python query.py --type stage --category 无光之境 --zone 深海之遗 --series 轮转间隙 --floor 4 --variant 4
+python query.py --type stage --category 融灾 --period 76 --difficulty 癫狂
 python query.py --id stage:34718 --layout 2 --x 6 --y 3
 python query.py --id stage:70936 --step 2
 python query.py --id stage:129163 --segment 3 --group-id 129137 --step 1
 ```
 
-前三条依次返回 `stage:7838`、`stage:74976`、`stage:23656`。融灾可用 `--difficulty G` 查 G 档，`--wave 1` 到 `--wave 5` 对应五个禁区。`--enemy` 要求敌人的完整名称，含书名标记，默认排除测试关。只知道部分名字时用普通关键词搜索，再用 `--node` 定位关内节点。
+前三条依次返回 `stage:7838`、`stage:74976`、`stage:23656`。融灾使用 `--difficulty 癫狂`。当前快照共 45 关，包含第 68、69 期的原名记录。兼容参数 `--difficulty G` 只筛选原编号为 G1 至 G5 的 35 关。`--wave 1` 到 `--wave 5` 对应五个禁区。`--enemy` 要求敌人的完整名称，含书名标记，默认排除测试关。只知道部分名字时用普通关键词搜索，再用 `--node` 定位关内节点。
 
 ### 阅读节点
 
@@ -78,6 +79,20 @@ python query.py --id enemy:300c-32-34-300d --section map_encounters
 属性快照支持 1 级和 10 至 90 的整十等级，升格材料覆盖上限 10 至 60。指令卡及狂气爆发等级通常为 1 至 6，天赋以各自的 `max_level` 为准。`level_independent` 表示固定效果。超限爆发可能同时出现在 `exalts` 和 `enlightens`，不要重复叠加。`forms` 和常态数值分开计算。诞临「忘却前夜」在 6 级为 8,000%，启灵 Ⅲ 强化后为 24,000%，强化结果与基础值不能相加。
 
 造物和钥令接受 1 至 100 的守密人等级，默认 100，额外界域精通和收集加成均为零。`effect_levels` 保存抽样预览。`--level` 通过本地曲线计算中间等级。配装推荐来自社区，`related` 仅表示资料关联。相位对弈有独立资料范围，可用 `--mode pvp` 筛选。
+
+## 牌面与造物套装
+
+```powershell
+python query.py --id character:awakener-0060 --section derived_cards
+python query.py --type relic --category 凋亡
+python query.py --id relic:relic-0220 --section variants --level 70
+python query.py --id relic:relic-0164 --section sets --level 70
+python query.py --id stage:153490 --section initial_relics --level 70
+```
+
+- 指令卡、狂气爆发、衍生卡和对弈卡牌的 `card_image` 是图鉴根目录下的相对路径。`card_image_kind` 为 `awakener` 时使用通用角色卡图，`dedicated` 表示已核对的专属图，`shared` 表示未能单独核对的衍生条目沿用角色卡图。查询卡牌时保留卡名、类别、费用与效果，不要通过相同图片合并卡牌。
+- 造物的 `variants[].group_zh` 表示所属类型。按具体变体的 `set_id` 关联 `details.sets`，按 `set_points` 累积件数，阈值见 `bonuses[].pieces`。同一造物在忘却篇和星辰篇可有不同分类。仅在变体有对应 `set_id` 时应用套装效果。`upgrade_to` 与 `upgraded_from` 为同一档案里的关联变体编号。
+- `--section sets` 返回当前守密人等级下的 3 件与 6 件效果、同套造物和变体链接。处决套装在 70 级时每回合分别提供 30 和 90 点力量。第 76 期第一禁区的癫狂关卡包含「失声唱机+」，其 `set_bonuses` 属于凋亡套装。
 
 ## 初始造物、角色影像与对弈
 
@@ -133,6 +148,14 @@ python query.py --id pvp_kit:agrippa --section pvp
 | `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 2。只读打开即可。 |
 
 ```sql
+SELECT card_id, section, name, image, image_kind
+FROM card_faces WHERE character_id = 'character:awakener-0060';
+
+SELECT name, tier, set_points, upgrade_to, upgraded_from
+FROM relic_set_members WHERE set_name = '凋亡';
+
+SELECT set_name, pieces, effect FROM relic_set_bonuses ORDER BY set_id, pieces;
+
 SELECT layout, x, y, option_number, name, description, battles_json
 FROM stage_nodes
 WHERE stage_id = 'stage:153550' AND x = 5 AND y = 7;

@@ -1,7 +1,7 @@
 "use strict";
 // Keep every selected property on the same version of an item.
 const libraryGroups={
- relic:[['source','所属分类',['星辰篇','忘却篇','维度影像','活动','时灵摆','唤醒体专属','其他']],['tier','造物品质',['金','银','诅咒','受祝','负罪','特殊','初始','强化','专属','灵摆']],['quality','稀有度',['SSR','SR','N']],['origin','角色界域']],
+ relic:[['source','所属分类',['星辰篇','忘却篇','维度影像','活动','时灵摆','唤醒体专属','其他']],['group','造物类型'],['tier','造物品质',['金','银','诅咒','受祝','负罪','特殊','初始','强化','专属','灵摆']],['quality','稀有度',['SSR','SR','N']],['origin','角色界域']],
  posse:[['group','钥令类型'],['origin','所属界域',['混沌','深海','血肉','超维','忘却篇','其他']],['owner','归属角色']],
  covenant:[['stat','主属性'],['obtain','获取途径']],
  orison:[['tier','刻印品质',['普通','高级','特殊','诅咒']]],
@@ -31,7 +31,7 @@ function subjectIcon(r){
 function libraryVersions(r){
  const d=r.details;
  switch(r.type){
- case 'relic':return d.variants.map(v=>({source:v.category_zh,tier:v.tier_zh,quality:v.rarity,origin:d.realm_label,variant:v}));
+ case 'relic':return d.variants.map(v=>({source:v.category_zh,group:v.group_zh,tier:v.tier_zh,quality:v.rarity,origin:d.realm_label,variant:v}));
  case 'posse':return (d.owner?.length?d.owner:['']).map(owner=>({group:d.classification_zh,origin:d.realm_label,owner}));
  case 'covenant':return [{stat:r.role,obtain:d.acquisition_group}];
  case 'orison':return d.variants.map(v=>({tier:v.tier,variant:v}));
@@ -56,6 +56,7 @@ function libraryBar(v){
   const available=pool.flatMap(r=>versions.get(r.id)).filter(row=>Object.entries(other).every(([key,val])=>!val||row[key]===val));
   const values=[...new Set(available.map(row=>row[k]).filter(Boolean))];
   if(!values.length||idx&&values.length===1&&!v.parts[k])return '';
+  if(k==='group'&&v.category==='relic')order=relicSets.map(g=>g.name);
   const priority=x=>order?.includes(x)?order.indexOf(x):100;
   values.sort((a,b)=>priority(a)-priority(b)||(k==='owner'?a.localeCompare(b,'zh-CN'):0));
   if(idx)return choice('lib-'+k,title,[['',title],...values],v.parts[k]||'');
@@ -64,7 +65,13 @@ function libraryBar(v){
    return `<button data-part="${k}" data-val="${esc(s)}" aria-pressed="${(v.parts[k]||'')===s}">${positionIcon[s]?icon(positionIcon[s],15):''}${esc(s||'不限')}<small>${n}</small></button>`
   }).join('')}</div>`
  });
- return `<section class="library-bar" aria-label="${types[v.category]}分类">${opts[0]}<div class="library-options">${opts.slice(1).join('')}${Object.values(v.parts).some(Boolean)?`<button class="quiet" data-action="reset-parts">${icon('reset',15)}重置分类</button>`:''}</div></section>`
+ const relic=v.category==='relic';
+ const show=relic&&(!v.parts.source||v.parts.source==='星辰篇');
+ const group=show&&relicSets.find(g=>g.name===v.parts.group&&
+  (v.parts.source||!pool.some(r=>versions.get(r.id).some(row=>row.group===g.name&&!row.variant.set_id))));
+ const setsBtn=show?`<button class="btn sets-btn" data-action="show-sets" aria-haspopup="dialog">${icon('relic',16)}套装一览</button>`:'';
+ const summary=group?`<div class="set-panel set-selected">${setSummary(group)}</div>`:'';
+ return `<section class="library-bar" aria-label="${types[v.category]}分类">${opts[0]}<div class="library-options">${setsBtn}${opts.slice(1).join('')}${Object.values(v.parts).some(Boolean)?`<button class="quiet" data-action="reset-parts">${icon('reset',15)}重置分类</button>`:''}</div>${summary}</section>`
 }
 function libraryRow(r){
  const d=r.details,v=browses[screen],pvp=r.type==='pvp_kit';
@@ -73,14 +80,14 @@ function libraryRow(r){
  const art=(r.type==='orison'&&chosen&&version?.image)||d.portrait||r.image?.path;
  let label=r.role||types[r.type],text=r.summary||d.description_en||'';
  if(r.type==='posse')label=[d.classification_zh,d.realm_label].join(' · ');
- if(r.type==='relic')label=chosen?[version.label,version.rarity].filter(Boolean).join(' · '):d.categories_zh.join(' · ');
+ if(r.type==='relic')label=chosen?[relicLabel(version),version.rarity].filter(Boolean).join(' · '):[...d.categories_zh,...(d.sets||[]).map(s=>s.name+'套装')].join(' · ');
  if(r.type==='orison')label=chosen?version.tier:d.variants.map(t=>t.tier).join(' · ');
  if(r.type==='enemy')label=[d['阶层'],d['怪物类型']].filter(Boolean).join(' · ');
  if(r.type==='mode')label=spec.play;
  if(chosen&&version)text=version.effect;
- const name=pvp?lookup(d.character_id).name:r.name;
+ const name=pvp?lookup(d.character_id).name:chosen&&version?.name_zh||r.name;
  const meta=pvp?`<span class="kit-role">${icon(subjectIcon(r),15)}${esc(r.role)}</span><span class="kit-hp">${icon('heart',14)}${num(d.traphase_hp)}</span>`:esc(label);
- return `<article class="row-card library-card ${r.type}" ${pvp?'data-position="'+r.role+'"':''}><a href="${route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(r.name)}"><div class="row-art">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r),30)}</div>
+ return `<article class="row-card library-card ${r.type}" ${pvp?'data-position="'+r.role+'"':''}><a href="${route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(name)}"><div class="row-art">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r),30)}</div>
  <div class="row-title"><h3>${esc(name)}</h3><small>${meta}</small></div><div class="row-label">${esc(pvp?r.realm:d.name_en||types[r.type])}</div>
  <p>${esc(text)}</p>${icon('right',18)}</a>${starBtn(r)}</article>`
 }

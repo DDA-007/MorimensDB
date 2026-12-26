@@ -18,7 +18,8 @@ for(const r of records){
  if(d.enhancement)for(const z of d.enhancement.levels.slice(0,4))pieces.push(z.effect);
  for(const b of d.builds||[])pieces.push(b.name,...b.main_stats,...[...b.covenants,...b.wheels.flatMap(g=>g.ids)].map(id=>lookup(id).name));
  for(const ref of d.recommended_for||[])pieces.push(lookup(ref.character_id).name);
- if(d.variants)for(const z of d.variants)pieces.push(z.label,z.tier,z.tier_zh,z.rarity,z.effect);
+ if(d.variants)for(const z of d.variants)pieces.push(z.label,z.tier,z.tier_zh,z.rarity,z.effect,z.name_zh,z.group_zh);
+ if(r.type==='relic')for(const g of d.sets||[])pieces.push(g.name+'套装',g.name_en,...g.bonuses.map(b=>b.pieces+'件 '+b.effect));
  if(d.description_en)pieces.push(d.description_en);
  searchCache.set(r.id,pieces.map(fold).join(' '));
 }
@@ -62,6 +63,10 @@ function filtered(t){
 }
 function resultRoute(r){
  const base=route(r),alt=r.details.forms?.alternatives[0],word=fold(browses[screen]?.word);
+ if(screen==='book'&&Object.values(browses.book.parts).some(Boolean)){
+  const variant=selectedVersion(r,browses.book.parts)?.variant;
+  if(variant)return base+'/'+variant.id
+ }
  if(!word||!alt)return base;
  const matches=s=>fold(s).includes(word);
  if(word==='诞临'||matches(alt.name_zh)&&!matches(r.name)||matches(alt.name)&&!matches(r.details.name_en))return base+'/theophany';
@@ -134,7 +139,9 @@ function navigate(){
 }
 function shiftRecord(delta){
  const i=listing.findIndex(r=>r.id===active.id),target=listing[i+delta];
- if(target)location.hash=route(target)+(target.type===active.type&&currentTab?'/'+currentTab:'');
+ if(!target)return;
+ const variant=context==='book'&&Object.values(browses.book.parts).some(Boolean)&&selectedVersion(target,browses.book.parts)?.variant;
+ location.hash=route(target)+(variant?'/'+variant.id:target.type===active.type&&currentTab?'/'+currentTab:'');
 }
 function starChange(id){
  favorites.has(id)?favorites.delete(id):favorites.add(id);
@@ -156,6 +163,11 @@ document.addEventListener('click',event=>{
  if(screen==='map'){mapClick(el,event);return}
  const v=browses[screen];
  if(!v)return;
+ if(a==='show-sets'){showRelicSets();return}
+ if(d.selectSet){
+  closePopup();v.parts={source:'星辰篇',group:d.selectSet};v.limit=48;$('#search').value=v.word='';
+  renderFilters();renderResults();$('#lib-group')?.focus();return
+ }
  if(d.part||a==='reset-parts'){v.parts=d.part?{[d.part]:d.val}:{};v.limit=48;renderFilters();renderResults();return}
  if(d.filter){if(d.filter==='category'&&d.val!==v.category){v.parts={};v.order='default'}v[d.filter]=d.val;v.limit=48;renderFilters();renderResults()}
  if(d.layout){v.layout=d.layout;prefs.write('view-'+screen,d.layout);renderFilters();renderResults()}
@@ -178,6 +190,9 @@ document.addEventListener('change',event=>{
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
  if(modal.open){
+  if(modal.classList.contains('face-view')&&['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();$('.face-pager button:'+(e.key==='ArrowLeft'?'first':'last')+'-child',modal)?.click()
+  }
   if(e.target.id==='node-search'&&e.key==='Enter'){e.preventDefault();$('#node-results [data-locate]')?.click()}
   return
  }

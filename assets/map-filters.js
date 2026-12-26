@@ -64,13 +64,13 @@ function updateStageFilters(){
   const period=pick('chapter','期数');
   const zone=pick('wave',rows.every(s=>s.period>=70)?'禁区':'波次',numbers('wave'),v=>rows.every(s=>s.period>=70)?'第'+['','一','二','三','四','五'][+v]+'禁区':'第 '+v+' 波');
   const options=values('difficulty');
-  const caption=v=>v==='G'?'G 档':v.replace('级警报','').replace(/^V$/,'Ⅴ');
+  const caption=v=>v.replace('级警报','').replace(/^V$/,'Ⅴ');
   html=pair(period,zone);
   if(!f.chapter){
-   html+=pair(pick('difficulty','难度',options,v=>v==='G'?'G 档 · G1–G5':v.length<4&&/^[ABCS]+$/.test(v)?'危险等级 '+v:v))
+   html+=pair(pick('difficulty','难度',options,v=>v.length<4&&/^[ABCS]+$/.test(v)?'危险等级 '+v:v))
   }else{
    const label=options.includes('SSS')?'危险等级':options[0]?.endsWith('警报')?'警报等级':'难度';
-   html+=title(label,options.includes('G')?'<small>G 档 · Lv.96–100</small>':'');
+   html+=title(label,options.includes('SSS')&&options.includes('癫狂')?'<small>癫狂 · Lv.96–100</small>':'');
    html+=mode('difficulty',label,options,options.length===7?4:options.length+1,caption)
   }
  }else if(selected==='日常挑战'){

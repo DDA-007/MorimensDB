@@ -92,7 +92,8 @@ def browser_values(cat):
         if record["type"] not in ("relic","posse"):
             continue
         detail=record["details"]
-        for item in [detail, *detail.get("variants",[])]:
+        bonuses = [bonus for group in detail.get("sets", []) for bonus in group["bonuses"]]
+        for item in [detail, *detail.get("variants",[]), *bonuses]:
             if not item.get("description_zh"):
                 continue
             if item["effect"] != describe(item["description_zh"], item["effect_args"]):

@@ -30,10 +30,10 @@ TOOLS = [
     tool("morimens_catalog", "查看本地快照日期、来源、限制、条目数量和地图覆盖情况。", schema({})),
     tool("morimens_search", "搜索中英文名、拼音、别名、卡名、技能效果、关卡节点或怪物。空格分词。"
          "类型有 character、wheel、skill、stage、relic、posse、covenant、orison、enemy、glossary、card、mode、pvp_kit。"
-         "category 可选关卡分类（如主线、融灾）或技能分组（如 cards、talents）。返回摘要和 ID。", schema({
+         "category 可选关卡分类（如主线、融灾）、造物套装名（如凋亡、处决）或技能分组（如 cards、talents）。返回摘要和 ID。", schema({
              "query": S, "type": S, "realm": S, "mode": {"type": "string", "enum": list(MODES)},
              "chapter": S, "chapter_number": number(0, 99),
-             "difficulty": {**S, "description":"难度或危险等级，如 困难、SSS、G、12，数字请传字符串。"},
+             "difficulty": {**S, "description":"难度或危险等级，如 困难、SSS、癫狂、12，数字请传字符串。"},
              "stage_number":number(1, 999), "period":number(1, 999), "wave":number(1, 5),
              "style":number(1, 99), "floor":number(1, 99), "variant":number(1, 99),
              "zone":{**S, "description":"无光之境界域路线，如 深海之遗"},
@@ -42,7 +42,7 @@ TOOLS = [
              "role": S, "rarity": S, "category": S, "limit": number(1, 50), "offset": number(0, 2147483647)
          })),
     tool("morimens_get", "按搜索返回的 ID 读取原始记录或指定部分。角色优先用 section，skills 含指令卡、"
-         "狂气爆发和衍生卡。技能 level 为 1 至 6，天赋按各自上限，属性快照支持 1 和 10 至 90 的整十等级。"
+         "狂气爆发和衍生卡，card_image 为牌面路径。造物 sets 返回套装成员、3 件和 6 件效果，variants 含强化关联。技能 level 为 1 至 6，天赋按各自上限，属性快照支持 1 和 10 至 90 的整十等级。"
          "命轮 effect 的 level 为 0 至 15（E0 至 E3+12）。造物、钥令、角色维度影像 dimensional_image 与融灾初始造物 initial_relics 使用守密人等级 1 至 100。角色 builds 为社区配装，pvp 为对弈卡组。关卡 node_list 含具名节点及初始造物，layouts、nodes、battles 为原始关联。", schema({
              "id": S, "section": {"type":"string","enum":list(SECTIONS)}, "level": number(0, 100)
          }, ("id",))),

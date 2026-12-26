@@ -81,7 +81,13 @@ def projections(cat, skills, atlas):
         for usage in d.get("recommended_for", []):
             parts.append(records[usage["character_id"]]["name"])
         for variant in d.get("variants", []):
-            parts.extend([variant.get("effect"),variant.get("label"),variant.get("tier")])
+            parts.extend([variant.get("effect"),variant.get("label"),variant.get("tier"),
+                          variant.get("group_zh"),variant.get("name_zh")])
+        if r["type"] == "relic":
+            for group in d.get("sets", []):
+                mini.update(category=group["name"], set_id=group["id"])
+                parts.extend([group["name"]+"套装", group["name_en"], group["id"], "组合效果"])
+                parts.extend(f"{b['pieces']}件效果 {b['effect']}" for b in group["bonuses"])
         yield search_tuple(mini, r["aliases"] + d.get("pinyin", []), parts)
     for q in skills:
         r = records[q["character_id"]]
@@ -89,7 +95,8 @@ def projections(cat, skills, atlas):
                     character_name=r["name"], category=q["section"], slot=q.get("slot"),
                     realm=r.get("realm"), rarity=r.get("rarity"), role=r.get("role"), mode_scope="pve",
                     cost=q.get("cost"), cost_unit=q.get("cost_unit"), form=q.get("form"),
-                    levels=len(q["effects"]), first_effect=q["effects"][0], source_url=q.get("source_url"))
+                    levels=len(q["effects"]), first_effect=q["effects"][0], source_url=q.get("source_url"),
+                    card_image=q.get("card_image"),card_image_kind=q.get("card_image_kind"))
         yield search_tuple(mini, [q.get("name_en")], [
             r["name"], *r["aliases"], *r["details"].get("pinyin", []), q.get("slot_label"), q.get("form"),
             q.get("slot"), q.get("description_en"), q.get("description"), *q["effects"],
@@ -110,7 +117,10 @@ def projections(cat, skills, atlas):
             f"第{s['chapter_number']}章" if "chapter_number" in s else None,
             f"第{s['wave']}波" if "wave" in s else None, s.get("series"),
             f"版本{s['variant']}" if "variant" in s else None, *names, *s["node_names"],
-            *mini.get("initial_relic_names", [])
+            s.get("difficulty"), "G档" if s["category"]=="融灾" and s["label"].startswith("G") else None,
+            *mini.get("initial_relic_names", []),
+            *(item.get("group_zh") for item in s.get("initial_relics", [])),
+            *(alias for item in s.get("initial_relics", []) for alias in records[item["id"]]["aliases"])
         ])
 
 
