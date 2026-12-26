@@ -283,7 +283,7 @@ def section_data(con, row, section, level=None):
         return relic_sets(con, details, level)
     if section in ("effect", "variants") and row["type"] in ("relic", "posse"):
         keys = ("id", "label", "name_zh", "category_zh", "tier_zh", "group_zh", "set_id",
-                "set_points", "upgrade_to", "upgraded_from")
+                "set_points", "upgrade_to", "upgraded_from", "acquisition_modes", "initial_stage_count")
         variants = [dict({k:v[k] for k in keys if k in v}, **read_effect(v, level))
                     for v in details.get("variants", [])]
         if section == "variants":

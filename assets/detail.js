@@ -32,7 +32,7 @@ function levelSelect(){
 function focusedRelic(r){
  return r.type==='relic'&&focusVariant?r.details.variants.find(v=>v.id===focusVariant):null
 }
-function displayName(r){return (form&&r.details.forms?.alternatives[0].name_zh)||focusedRelic(r)?.name_zh||r.name}
+function displayName(r){return (form&&r.details.forms?.alternatives[0].name_zh)||relicName(r,focusedRelic(r))}
 let disposeMoviePreview=()=>{};
 function moviePreview(r){
  const clips=window.MORIMENS_GAME_MOVIES?.[r.id];
@@ -117,7 +117,7 @@ function detailName(r){
 }
 function renderDetail(r,tab,subtab=''){
  focusVariant=r.details.variants?.find(v=>v.id===tab)?.id||'';
- const i=listing.findIndex(row=>row.id===r.id);
+ const i=entryIndex(r);
  const special=['character','wheel'].includes(r.type);
  const title=context==='star'?types.star:context==='book'&&!browses.book.category?types.book:types[r.type]+(special?'图鉴':'');
  form=tab==='theophany'&&!!r.details.forms;
@@ -125,7 +125,7 @@ function renderDetail(r,tab,subtab=''){
  const previous=preserveFigure(r);
  buildChoice=Math.max(0,(r.details.builds||[]).findIndex(b=>b.default));
  main.innerHTML=`<div class="wrap detail">
- <div class="detail-nav"><div class="ret"><a href="#${context}" class="back">${icon('back')}返回${title}</a>
+ <div class="detail-nav"><div class="ret"><a href="${context==='book'?esc(libraryAddress(browses.book)):'#'+context}" class="back">${icon('back')}返回${title}</a>
  <div class="arrows"><button data-action="prev" aria-label="上一项" title="${esc(listing[i-1]?.name)}" ${i<=0?'disabled':''}>${icon('left')}</button><span>${i+1} / ${listing.length}</span><button data-action="next" aria-label="下一项" title="${esc(listing[i+1]?.name)}" ${i+1>=listing.length?'disabled':''}>${icon('right')}</button></div></div>
  <div class="actions">${starBtn(r,true)}${special?btn('compare','对比','compare'):''}${btn('copy','复制资料','copy')}${btn('export','导出','download')}</div></div>
  <div class="d-layout ${special?'':'secondary'} ${r.image?.path?'':'no-art'}">${sidePanel(r)}<section class="d-main"><div class="detail-heading">${detailName(r)}${spritePanel(r,form,previous)}</div><div id="tabs"></div><div id="chapter"></div><div class="detail-foot">${btn('sources','查看资料来源','book','quiet')}<small>国际服　/　${db.generated_at}</small></div></section></div></div>`;

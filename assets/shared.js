@@ -78,7 +78,8 @@ function info(){
  popup('图鉴指南',`<div class="reading guide"><h3>查找档案</h3><p>输入名称、拼音、技能或效果，按空格组合多个关键词。点亮星标就能在「我的收藏」中找到这份档案。</p>
  <h3>常用快捷键</h3><div class="key-guide"><kbd>/</kbd><span>搜索当前栏目</span><kbd>Enter</kbd><span>打开首个搜索结果</span><kbd>←　→</kbd><span>切换相邻档案</span><kbd>Esc</kbd><span>关闭弹窗或返回列表</span></div>
  <h3>关卡地图</h3><p>在列表上方切换难度或层数。点击图例依次定位同类节点，或在「节点一览」中搜索敌人、事件或坐标，如 5,7。可复制当前节点、整条路线，或导出整关的所有布局与分支。</p>
- <h3>资料库</h3><p>在造物里选择篇章和品质，或在钥令里按界域与角色查找。相位对弈支持按定位筛选，卡组详情标明算力、狂气和效果。</p>
+ <h3>资料库</h3><p>在造物里同时选「原初」和「主宰」，再选「黄金」，就能看到两类黄金造物。再次点击可取消选择。把鼠标移到图标上预览效果，点开查看详情。复制地址栏链接就能分享筛选结果。</p>
+ <p>钥令可以按界域和角色查找。相位对弈支持按定位筛选，卡组详情标明算力、狂气和效果。</p>
  <h3>资料来源</h3><div class="credit-links">${link('https://morimens.huijiwiki.com/wiki/官方网站','忘却前夜中文维基')}${link('https://skeydb.com/','SKeyDB · dansa 与贡献者')}${link(db.coverage.localization,'Morimens Localizations')}${link('https://qingdengbuyi.top/morimens-tools.html#zones','青灯不弈')}${link('https://www.kaiden.gg/morimens/traphase/','Kaiden.gg')}</div></div>`)
 }
 

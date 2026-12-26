@@ -68,9 +68,11 @@ function gearList(r){
   const pair=item.upgrade_to||item.upgraded_from;
   const jump=pair?`<a class="quiet" href="${route(r)}/${pair}">${item.upgrade_to?'查看强化':'查看原版'}${icon('right',14)}</a>`:'';
   const label=r.type==='relic'?relicLabel(item):item.label;
+  const modes=(item.acquisition_modes||[]).map(name=>`<a href="#relic?obtain=${encodeURIComponent(name)}">${esc(name)}</a>`);
+  const from=modes.length?`<div class="gear-origin"><span>来源</span>${modes.join('')}</div>`:'';
   const title=label&&label!==r.role?`<header><h4>${esc(label)}</h4>${item.upgraded_from?`<small>${esc(item.name_zh)}</small>`:''}${jump}</header>`:'';
   const panel=group&&!rows.slice(i+1).some(v=>v.set_id===group.id)?setPanel(group,r,rows.find(v=>v.set_id===group.id)):'';
-  return `<article class="gear-entry" data-variant="${item.id}" ${focusVariant===item.id?'aria-current="true"':''}>${title}<div class="effect">${rich(gearText(item))}</div><details class="lore"><summary>英文对照</summary><p>${esc(gearEnglish(item))}</p></details></article>${panel}`
+  return `<article class="gear-entry" data-variant="${item.id}" ${focusVariant===item.id?'aria-current="true"':''}>${title}<div class="effect">${rich(gearText(item))}</div>${from}<details class="lore"><summary>英文对照</summary><p>${esc(gearEnglish(item))}</p></details></article>${panel}`
  }).join('')
 }
 function gearScales(r){

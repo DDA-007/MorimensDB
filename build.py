@@ -1,9 +1,10 @@
-"""Build the offline website data, AI JSONL and SQLite from data/catalog.json."""
+"""Build the local AI exports from the same data used by the static website."""
 from __future__ import annotations
 
 import argparse
 from collections import Counter
 import datetime as dt
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -193,6 +194,13 @@ def validate_reader_links(cat):
                 raise ValueError(f"{sid}: check bonuses or source")
             owners.setdefault(sid, set()).add(key)
         for v in variants.values():
+            modes = v.get("acquisition_modes", [])
+            if (not isinstance(modes, list) or not all(isinstance(m, str) and m.strip() for m in modes)
+                    or len(modes) != len(set(modes))):
+                raise ValueError(f"{key}: invalid acquisition modes")
+            if "initial_stage_count" in v and ("融灾禁区" not in modes
+                    or type(v["initial_stage_count"]) is not int or v["initial_stage_count"] < 1):
+                raise ValueError(f"{key}: invalid initial stage count")
             if "set_id" not in v:
                 continue
             group = local[v["set_id"]]
@@ -281,6 +289,16 @@ def save_sqlite(path, cat, atlas, skills):
                  'traphase_cards', c.key + 1, json_extract(c.value,'$.name_zh'),
                  json_extract(c.value,'$.card_image'), json_extract(c.value,'$.card_image_kind')
           FROM records r, json_each(r.details_json,'$.traphase_cards') c WHERE r.type='pvp_kit';
+        CREATE VIEW relic_variants AS
+          SELECT r.id AS relic_id, json_extract(v.value,'$.id') AS variant_id,
+                 coalesce(json_extract(v.value,'$.name_zh'),r.name) AS name,
+                 json_extract(v.value,'$.label') AS label, json_extract(v.value,'$.category_zh') AS chapter,
+                 json_extract(v.value,'$.tier_zh') AS tier, json_extract(v.value,'$.group_zh') AS group_name,
+                 json_extract(v.value,'$.rarity') AS rarity, json_extract(r.details_json,'$.realm_label') AS realm,
+                 json_extract(v.value,'$.acquisition_modes') AS acquisition_modes,
+                 json_extract(v.value,'$.initial_stage_count') AS initial_stage_count,
+                 json_extract(v.value,'$.effect') AS effect
+          FROM records r, json_each(r.details_json,'$.variants') v WHERE r.type='relic';
         CREATE VIEW relic_set_members AS
           SELECT json_extract(v.value,'$.set_id') AS set_id,
                  json_extract(v.value,'$.group_zh') AS set_name, r.id AS relic_id,
@@ -426,9 +444,30 @@ def build(source=DATA/"catalog.json", output=DATA):
             "unresolved_related_ids": unresolved}
 
 
+def refresh_assets():
+    """Update cache keys in the shared HTML entry point after editing JS or CSS."""
+    path = ROOT / "index.html"
+    source = path.read_text(encoding="utf-8")
+
+    def stamp(match):
+        file = match[2]
+        digest = hashlib.sha256((ROOT / file).read_bytes()).hexdigest()[:12]
+        return f'{match[1]}{file}?v={digest}"'
+
+    pattern = r'((?:src|href)=")((?:assets|content)/[a-z0-9_./-]+\.(?:js|css))(?:\?v=[a-f0-9]+)?"'
+    updated = re.sub(pattern, stamp, source)
+    if source != updated:
+        path.write_text(updated, encoding="utf-8", newline="\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DATA/"catalog.json")
     parser.add_argument("--output", type=Path, default=DATA)
+    parser.add_argument("--refresh-assets", action="store_true",
+                        help="Refresh JS and CSS cache keys in index.html after a successful build")
     args = parser.parse_args()
-    print(json.dumps(build(args.input, args.output), ensure_ascii=True))
+    result = build(args.input, args.output)
+    if args.refresh_assets:
+        refresh_assets()
+    print(json.dumps(result, ensure_ascii=True))

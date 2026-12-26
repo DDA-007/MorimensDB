@@ -82,7 +82,7 @@ def projections(cat, skills, atlas):
             parts.append(records[usage["character_id"]]["name"])
         for variant in d.get("variants", []):
             parts.extend([variant.get("effect"),variant.get("label"),variant.get("tier"),
-                          variant.get("group_zh"),variant.get("name_zh")])
+                          variant.get("group_zh"),variant.get("name_zh"),*variant.get("acquisition_modes", [])])
         if r["type"] == "relic":
             for group in d.get("sets", []):
                 mini.update(category=group["name"], set_id=group["id"])

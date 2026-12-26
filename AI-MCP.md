@@ -85,6 +85,7 @@ python query.py --id enemy:300c-32-34-300d --section map_encounters
 ```powershell
 python query.py --id character:awakener-0060 --section derived_cards
 python query.py --type relic --category 凋亡
+python query.py "融灾禁区" --type relic
 python query.py --id relic:relic-0220 --section variants --level 70
 python query.py --id relic:relic-0164 --section sets --level 70
 python query.py --id stage:153490 --section initial_relics --level 70
@@ -92,6 +93,8 @@ python query.py --id stage:153490 --section initial_relics --level 70
 
 - 指令卡、狂气爆发、衍生卡和对弈卡牌的 `card_image` 是图鉴根目录下的相对路径。`card_image_kind` 为 `awakener` 时使用通用角色卡图，`dedicated` 表示已核对的专属图，`shared` 表示未能单独核对的衍生条目沿用角色卡图。查询卡牌时保留卡名、类别、费用与效果，不要通过相同图片合并卡牌。
 - 造物的 `variants[].group_zh` 表示所属类型。按具体变体的 `set_id` 关联 `details.sets`，按 `set_points` 累积件数，阈值见 `bonuses[].pieces`。同一造物在忘却篇和星辰篇可有不同分类。仅在变体有对应 `set_id` 时应用套装效果。`upgrade_to` 与 `upgraded_from` 为同一档案里的关联变体编号。
+- 搜索「融灾禁区」返回 104 份造物档案。按 `variants[].acquisition_modes` 匹配具体获取途径时得到 114 个版本。`initial_stage_count` 记录该版本在融灾关卡中作为初始造物出现的关卡数。空的获取途径数组表示来源待确认。
+- 重现网页筛选时，在同一个版本内判断篇章 `category_zh`、品质 `tier_zh`、类型 `group_zh` 和获取途径。同一条件内取并集，条件之间取交集。可用下方的 `relic_variants` 视图查询，返回的 `variant_id` 与关卡初始造物、档案内的变体编号一致。
 - `--section sets` 返回当前守密人等级下的 3 件与 6 件效果、同套造物和变体链接。处决套装在 70 级时每回合分别提供 30 和 90 点力量。第 76 期第一禁区的癫狂关卡包含「失声唱机+」，其 `set_bonuses` 属于凋亡套装。
 
 ## 初始造物、角色影像与对弈
@@ -153,6 +156,15 @@ FROM card_faces WHERE character_id = 'character:awakener-0060';
 
 SELECT name, tier, set_points, upgrade_to, upgraded_from
 FROM relic_set_members WHERE set_name = '凋亡';
+
+SELECT relic_id, variant_id, name, group_name, effect
+FROM relic_variants
+WHERE chapter = '星辰篇' AND tier = '金' AND group_name IN ('原初', '主宰');
+
+SELECT variant_id, name, label, initial_stage_count
+FROM relic_variants
+WHERE '融灾禁区' IN (SELECT value FROM json_each(acquisition_modes))
+ORDER BY initial_stage_count DESC, variant_id;
 
 SELECT set_name, pieces, effect FROM relic_set_bonuses ORDER BY set_id, pieces;
 

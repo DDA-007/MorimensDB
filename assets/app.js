@@ -18,7 +18,8 @@ for(const r of records){
  if(d.enhancement)for(const z of d.enhancement.levels.slice(0,4))pieces.push(z.effect);
  for(const b of d.builds||[])pieces.push(b.name,...b.main_stats,...[...b.covenants,...b.wheels.flatMap(g=>g.ids)].map(id=>lookup(id).name));
  for(const ref of d.recommended_for||[])pieces.push(lookup(ref.character_id).name);
- if(d.variants)for(const z of d.variants)pieces.push(z.label,z.tier,z.tier_zh,z.rarity,z.effect,z.name_zh,z.group_zh);
+ if(d.variants)for(const z of d.variants)pieces.push(z.label,z.tier,z.tier_zh,z.rarity,z.effect,z.name_zh,z.group_zh,...(z.acquisition_modes||[]));
+ for(const name of d.owner||[])pieces.push(...(actorsByName.get(name)?.details.pinyin||[]));
  if(r.type==='relic')for(const g of d.sets||[])pieces.push(g.name+'套装',g.name_en,...g.bonuses.map(b=>b.pieces+'件 '+b.effect));
  if(d.description_en)pieces.push(d.description_en);
  searchCache.set(r.id,pieces.map(fold).join(' '));
@@ -34,26 +35,32 @@ function hero(type,word,placeholder){
 }
 function renderBrowse(t){
  const v=browses[t];
- main.innerHTML=`<div class="wrap browse">${hero(t,v.word,{character:'搜索唤醒体、卡牌或技能效果',wheel:'搜索命轮、关联角色或效果',book:'搜索名称、别名或词条',star:'在收藏中搜索'}[t])}<section class="toolbar" id="filters" aria-label="筛选和排序"></section><div id="results"></div><div id="more"></div></div>`;
+ main.innerHTML=`<div class="wrap browse">${hero(t,v.word,{character:'搜索唤醒体、卡牌或技能效果',wheel:'搜索命轮、关联角色或效果',book:'搜索名称、角色或效果',star:'在收藏中搜索'}[t])}<section class="toolbar" id="filters" aria-label="筛选和排序"></section>${t==='book'?'<div id="book-tools"></div>':''}<div id="results"></div><div id="more"></div></div>`;
  renderFilters();renderResults();
 }
 function renderFilters(){
  const t=screen,v=browses[t],isC=t==='character',isW=t==='wheel';
  const facet=(field,val,label,ico='')=>`<button class="facet" data-filter="${field}" data-val="${val}" aria-pressed="${v[field]===val}">${ico}${esc(label)}</button>`;
  const realmsNav=`<div class="facet-row">${['',...Object.keys(realms),...(isW?['其他']:[])].map(s=>facet('realm',s,s||'全部',sigil(s))).join('')}</div>`;
- const navs=t==='book'?['',...extraTypes]:['','character','wheel','other'];
- const typNav=`<div class="facet-row">${navs.map(s=>facet('category',s,types[s]||(s?'其他':'全部'),t==='book'&&s?icon(s,16):'')).join('')}</div>`;
+ const navs=t==='book'?['',...directoryItems.map(row=>row[0])]:['','character','wheel','other'];
+ const typNav=`<div class="facet-row">${navs.map(s=>facet('category',s,types[s]||(s?'其他':'全部'),t==='book'?icon(s||'all',16):'')).join('')}</div>`;
+ if(t==='book'){
+  $('#filters').innerHTML=isDirectory(v)?libraryDirectory():typNav+libraryBar(v);
+  $('#search').placeholder=({relic:'搜索造物名称、类型或效果',posse:'搜索钥令名称、归属角色或效果',pvp_kit:'搜索角色、卡牌或技能效果',enemy:'搜索怪物名称或类型'})[v.category]||'搜索名称、角色或效果';
+  return
+ }
  const group=(id,label,options)=>choice(id,label,[['',label],...options],v[id]);
  const roles=isC?['伤害型','辅助型','防御型']:[...new Set(records.filter(r=>r.type==='wheel').map(r=>r.details.main_stat))];
  const orders=[['default',isC?'登场时间':isW?'图鉴顺序':'默认顺序'],['name','名称排序'],...(isC||isW||t==='star'||!v.category||v.category==='relic'?[['rarity','稀有度优先']]:v.category==='pvp_kit'?[['hp','生命值从高到低']]:[]),...(isC?[['attack','攻击从高到低'],['defense','防御从高到低'],['constitution','体质从高到低']]:[])];
  $('#filters').innerHTML=`${isC||isW?realmsNav:typNav}<div class="tools">${isC||isW?group('rarity','稀有度',isC?['本源','SSR','SR']:['SSR','SR','R','N'])+group('role',isC?'定位':'主属性',roles):''}${choice('order','排序',orders,v.order,icon('sort',16))}
- <div class="view-toggle">${['grid','list'].map((mode,i)=>`<button data-layout="${mode}" aria-label="${['网格视图','列表视图'][i]}" aria-pressed="${mode===v.layout}">${icon(mode,18)}</button>`).join('')}</div></div>${t==='book'?libraryBar(v):''}`;
+ <div class="view-toggle">${['grid','list'].map((mode,i)=>`<button data-layout="${mode}" aria-label="${['网格视图','列表视图'][i]}" aria-pressed="${mode===v.layout}">${icon(mode,18)}</button>`).join('')}</div></div>`;
 }
 function filtered(t){
  const v=browses[t],terms=v.word.split(/\s+/).map(fold).filter(Boolean),needle=fold(v.word);
- let rows=records.filter(r=>(t==='book'?extraTypes.includes(r.type)&&(!v.category||v.category===r.type):t==='star'?favorites.has(r.id)&&(!v.category||r.type===v.category||(v.category==='other'&&extraTypes.includes(r.type))):r.type===t)
+ const pool=t==='book'?(libraryPools.get(v.category)||(terms.length?librarySearchRows:records)):records;
+ let rows=pool.filter(r=>(t==='book'?extraTypes.includes(r.type)&&(!v.category||v.category===r.type):t==='star'?favorites.has(r.id)&&(!v.category||r.type===v.category||(v.category==='other'&&extraTypes.includes(r.type))):r.type===t)
   &&(!v.realm||v.realm===baseRealm(r))&&(!v.rarity||v.rarity===r.rarity)&&(!v.role||v.role===(r.type==='wheel'?r.details.main_stat:r.role))
-  &&(t!=='book'||selectedVersion(r,v.parts))&&terms.every(w=>searchCache.get(r.id).includes(w)));
+  &&(t!=='book'||selectedVersion(r,v.parts))&&terms.every(w=>(r.variantText||searchCache.get(r.id)).includes(w)));
  const rank=r=>['本源','SSR','SR','R','N',null].indexOf(r.rarity||null);
  const score=r=>!needle?0:fold(r.name)===needle?3:fold(r.name).includes(needle)?2:[...r.aliases,...(r.details.pinyin||[])].some(a=>fold(a).includes(needle))?1:0;
  const stat=r=>v.order==='hp'?r.details.traphase_hp:r.details.pve_profile?.stats.level_snapshots.find(v=>v.level===60).community_default_primary[v.order]||0;
@@ -63,6 +70,7 @@ function filtered(t){
 }
 function resultRoute(r){
  const base=route(r),alt=r.details.forms?.alternatives[0],word=fold(browses[screen]?.word);
+ if(r.picked)return base+'/'+r.picked.variant.id;
  if(screen==='book'&&Object.values(browses.book.parts).some(Boolean)){
   const variant=selectedVersion(r,browses.book.parts)?.variant;
   if(variant)return base+'/'+variant.id
@@ -94,7 +102,8 @@ function card(r,mode){
 function renderResults(){
  const t=screen,v=browses[t];listing=filtered(t);
  const shown=['character','wheel'].includes(t)?listing:listing.slice(0,v.limit);
- $('#count').textContent=listing.length+(t==='character'?' 名':' 项');
+ $('#count').textContent=t==='book'&&isDirectory(v)?directoryItems.length+' 类':listing.length+(t==='character'?' 名':' 项');
+ if(t==='book'){closePeek();libraryResults(v);return}
  const reset=v.word||v.realm||v.role||v.rarity||v.order!=='default'||v.category;
  $('#results').innerHTML=listing.length?`<div class="results ${v.layout} ${t}">${shown.map(r=>card(r,v.layout)).join('')}</div>`:
  `<div class="empty">${icon(t==='star'?'star':'search',34)}<h2>${t==='star'&&!favorites.size?'还没有收藏':'没有符合条件的档案'}</h2><p>${t==='star'&&!favorites.size?'点击档案右上角的星标，随时回来查阅。':'试试名称、别名或更短的关键词。'}</p>${reset?btn('reset','清空筛选','reset'):'<a class="btn" href="#character">浏览唤醒体</a>'}</div>`;
@@ -106,7 +115,8 @@ function navigate(){
  closeTheater(false);
  if(modal.open)closePopup();
  const parts=location.hash.slice(1).split('/');
- const t=Object.hasOwn(types,parts[0])?parts[0]:'character';
+ const [key,params]=parts[0].split('?');
+ const t=Object.hasOwn(types,key)?key:'character';
  const prev=active;
  const oldScreen=screen;
  let segment=parts[1]||'';try{segment=decodeURIComponent(segment)}catch{segment=''}
@@ -118,17 +128,20 @@ function navigate(){
  screen=active?t:(t==='map'||collections.includes(t)?t:'book');
  if(active&&(!listing.some(r=>r.id===active.id)||oldScreen==='map')){
   const known=detailContexts.get(active.id);
-  context=known&&filtered(known).includes(active)?known:collections.includes(t)?t:'book';
+  context=known&&filtered(known).some(r=>r.id===active.id)?known:collections.includes(t)?t:'book';
   if(context==='book'&&!known&&oldScreen!=='book'&&browses.book.category!==t){
    browses.book={...initial('book'),category:t};browseY.delete('book')
   }
   listing=filtered(context);lastY=browseY.get(context)||0;
-  if(!listing.includes(active)){
+  if(!listing.some(r=>r.id===active.id)){
    listing=records.filter(r=>r.type===t);lastY=0
   }
  }
  if(active)detailContexts.set(active.id,context);
- if(!active&&extraTypes.includes(t)&&t!==browses.book.category)browses.book={...initial('book'),category:t};
+ if(screen==='book'){
+  if(prev&&location.hash!==libraryAddress(browses.book))lastY=0;
+  readLibraryAddress(t,params)
+ }
  document.title=(active?.name||types[screen])+' · 忘却前夜图鉴';
  nav();document.body.className=active?'detail-screen':screen+'-screen';
  if(active)renderDetail(active,parts[2],parts[3]);
@@ -138,9 +151,9 @@ function navigate(){
  routeKey=location.hash;
 }
 function shiftRecord(delta){
- const i=listing.findIndex(r=>r.id===active.id),target=listing[i+delta];
+ const i=entryIndex(active),target=listing[i+delta];
  if(!target)return;
- const variant=context==='book'&&Object.values(browses.book.parts).some(Boolean)&&selectedVersion(target,browses.book.parts)?.variant;
+ const variant=target.picked?.variant||(context==='book'&&Object.values(browses.book.parts).some(Boolean)&&selectedVersion(target,browses.book.parts)?.variant);
  location.hash=route(target)+(variant?'/'+variant.id:target.type===active.type&&currentTab?'/'+currentTab:'');
 }
 function starChange(id){
@@ -163,15 +176,10 @@ document.addEventListener('click',event=>{
  if(screen==='map'){mapClick(el,event);return}
  const v=browses[screen];
  if(!v)return;
- if(a==='show-sets'){showRelicSets();return}
- if(d.selectSet){
-  closePopup();v.parts={source:'星辰篇',group:d.selectSet};v.limit=48;$('#search').value=v.word='';
-  renderFilters();renderResults();$('#lib-group')?.focus();return
- }
- if(d.part||a==='reset-parts'){v.parts=d.part?{[d.part]:d.val}:{};v.limit=48;renderFilters();renderResults();return}
+ if(screen==='book'&&libraryClick(el,v))return;
  if(d.filter){if(d.filter==='category'&&d.val!==v.category){v.parts={};v.order='default'}v[d.filter]=d.val;v.limit=48;renderFilters();renderResults()}
  if(d.layout){v.layout=d.layout;prefs.write('view-'+screen,d.layout);renderFilters();renderResults()}
- if(a==='clear'){$('#search').value=v.word='';renderResults();$('#search').focus()}
+ if(a==='clear'){$('#search').value=v.word='';v.page=1;renderResults();$('#search').focus()}
  if(a==='more'){v.limit+=48;renderResults()}
  if(a==='reset'){browses[screen]=initial(screen);renderBrowse(screen);window.scrollTo(0,0)}
 });
@@ -179,13 +187,13 @@ document.addEventListener('input',event=>{
  const el=event.target;
  if(active){detailInput(el);return}
  if(screen==='map'){mapInput(el);return}
- if(el.id==='search'){const v=browses[screen];v.word=el.value;v.limit=48;renderResults()}
+ if(el.id==='search'){const v=browses[screen];v.word=el.value;v.limit=48;v.page=1;renderResults()}
 });
 document.addEventListener('change',event=>{
  const el=event.target;
  if(active){detailChange(el);return}
  if(screen==='map'){mapChange(el);return}
- if(el.tagName==='SELECT'){const v=browses[screen];if(el.id.startsWith('lib-'))v.parts[el.id.slice(4)]=el.value;else v[el.id]=el.value;v.limit=48;renderFilters();renderResults();document.getElementById(el.id)?.focus({preventScroll:true})}
+ if(el.tagName==='SELECT'){const v=browses[screen];v[el.id]=el.value;v.limit=48;renderFilters();renderResults();document.getElementById(el.id)?.focus({preventScroll:true})}
 });
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
@@ -197,15 +205,16 @@ document.addEventListener('keydown',e=>{
   return
  }
  if(e.target.matches('textarea,input,select')){
-  if(e.target.id==='search'&&e.key==='Enter'){e.preventDefault();if(screen==='map')openMapFirst();else if(listing[0])location.hash=resultRoute(listing[0])}
+  if(e.target.id==='search'&&e.key==='Enter'){e.preventDefault();if(screen==='map')openMapFirst();else if(listing[0])location.hash=resultRoute(listing[screen==='book'?(browses.book.page-1)*libraryPageSize:0])}
   if(e.key==='Escape'){e.preventDefault();if(e.target.id==='search'&&e.target.value)$('#clear').click();else e.target.blur()}
   return
  }
  if(e.key==='/'&&$('#search')){e.preventDefault();$('#search').focus()}
- if(active&&e.key==='Escape')location.hash='#'+context;
+ if(active&&e.key==='Escape')location.hash=context==='book'?libraryAddress(browses.book):'#'+context;
+ if(!active&&screen==='book'&&e.key==='Escape')closePeek();
  if(active&&['ArrowLeft','ArrowRight'].includes(e.key))shiftRecord(e.key==='ArrowLeft'?-1:1)
 });
 $('#toTop').innerHTML=icon('up');$('#toTop').dataset.action='top';
-window.addEventListener('scroll',()=>{$('#toTop').hidden=window.scrollY<550},{passive:true});
+window.addEventListener('scroll',()=>{$('#toTop').hidden=window.scrollY<550;if(screen==='book')updatePinnedTools()},{passive:true});
 history.scrollRestoration='manual';
 window.addEventListener('hashchange',navigate);navigate();
