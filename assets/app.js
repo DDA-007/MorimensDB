@@ -11,7 +11,8 @@ for(const r of records){
  const pieces=[r.name,...r.aliases,d.name_en,...r.related_ids.filter(id=>/^(character|posse|relic|wheel):/.test(id)).flatMap(id=>{const item=lookup(id);return item?[item.name,...item.aliases]:[]}),...(d.pinyin||[]),r.realm,r.rarity,r.role,d.main_stat,d.availability,r.summary,...(d.owner||[]),...(d.traits||[]),...(d.search_tags||[]),d.game_id];
  pieces.push(...fieldWords(r));
  if(d.sprite_viewer)pieces.push(...(d.sprite_viewer.actions||[]),...(d.sprite_viewer.alternate?.actions||[]),...(d.local_video||[]).map(v=>v.label));
- if(p)for(const g of ['cards','exalts','derived_cards','talents','enlightens','deepening_skills'])for(const q of p[g])pieces.push(q.name_zh,q.name_en,q.game_skill_id,q.potency_id,q.talent_group_id,...(q.aliases||[]),q.description,...(q.keywords||[]).map(k=>k.label));
+ if(p)for(const g of pveSections)for(const q of p[g]||[])pieces.push(...skillTerms(q),q.potency_id,q.talent_group_id,q.description,
+  ...(q.conditions||[]).flatMap(c=>[c.condition,c.effect]),...(q.keywords||[]).map(k=>k.label));
  if(d.forms)for(const f of d.forms.alternatives)for(const g of [...f.skillGroups,...f.upgradeGroups])for(const q of g.entries)pieces.push(f.name_zh,f.name,q.name_zh,q.name_en,q.title,q.description,q.game_skill_id,...(q.aliases||[]),...(q.keywords||[]).map(k=>k.label));
  for(const card of duelCards(r))pieces.push(...duelWords(card));
  if(isDuel(r.type))pieces.push('相位对弈',d.topic,...(d.owner_ids||[]).map(id=>lookup(id)?.name));
@@ -75,7 +76,13 @@ function filtered(t){
   &&(!archive||selectedVersion(r,v.parts))&&terms.every(w=>(r.variantText||searchCache.get(r.id)).includes(w)));
  if(v.category==='relic'||combined&&terms.length)rows=groupVersionResults(rows,needle);
  const rank=r=>['本源','SSR','SR','R','N',null].indexOf(r.rarity||null);
- const score=r=>!needle?0:fold(r.name)===needle?3:fold(r.name).includes(needle)?2:[...r.aliases,...(r.details.pinyin||[])].some(a=>fold(a).includes(needle))?1:0;
+ const score=r=>{
+  if(!needle)return 0;
+  if(fold(r.name)===needle)return 4;
+  if(fold(r.name).includes(needle))return 3;
+  if([...r.aliases,...(r.details.pinyin||[])].some(a=>fold(a).includes(needle)))return 2;
+  return r.type==='character'&&findDerivative(r,needle)?1:0
+ };
  const stat=r=>v.order==='cost'?-r.details.traphase_cards[0].cost:v.order==='hp'?r.details.traphase_hp:r.details.pve_profile?.stats.level_snapshots.find(v=>v.level===60).community_default_primary[v.order]||0;
  rows.sort((a,b)=>score(b)-score(a)||(v.order==='name'?a.name.localeCompare(b.name,'zh-CN'):v.order==='rarity'?rank(a)-rank(b):v.order!=='default'?stat(b)-stat(a):0)||
  (t==='character'?(b.details.release_date||'').localeCompare(a.details.release_date||'')||b.id.localeCompare(a.id):t==='wheel'?rank(a)-rank(b)||b.id.localeCompare(a.id):combined?bookTypes.indexOf(a.type)-bookTypes.indexOf(b.type):0));
@@ -95,8 +102,7 @@ function resultRoute(r){
  if(!word||!alt)return base;
  const matches=s=>fold(s).includes(word);
  if(word==='诞临'||matches(alt.name_zh)&&!matches(r.name)||matches(alt.name)&&!matches(r.details.name_en))return base+'/theophany';
- if(['cards','exalts','derived_cards','enlightens','deepening_skills','talents'].some(key=>
-  r.details.pve_profile[key].some(q=>matches(q.name_zh)||matches(q.name_en)||q.aliases?.some(matches))))return base;
+ if(pveSections.some(key=>r.details.pve_profile[key]?.some(q=>skillTerms(q).some(matches))))return base;
  const groupMatch=g=>g.entries.some(q=>matches(q.name_zh)||matches(q.name_en)||q.aliases?.some(matches)||String(q.game_skill_id)===word);
  if(alt.skillGroups.some(groupMatch))return base+'/theophany';
  if(alt.upgradeGroups.some(groupMatch))return base+'/theophany/talents';
@@ -183,6 +189,7 @@ function navigate(){
  else renderBrowse(screen);
  window.scrollTo(0,prev&&!active&&screen===context?lastY:0);
  fieldFocus();
+ if(active?.type==='character'&&parts[2]==='skills'&&parts[3])focusDerivative();
  if(active?.type==='wheel'&&parts[2])wheelRouteFocus(active,parts[2]);
  if(active&&isDuel(t)&&/^skill-\d+$/.test(parts[2]))jumpDuel(parts[2].slice(6),false);
  routeKey=location.hash;
@@ -208,6 +215,7 @@ document.addEventListener('click',event=>{
  const d=el.dataset,a=d.action;
  if(modal.open&&el.matches('.kw-source')&&el.hash===location.hash){closePopup();return}
  if(d.reference){showReference(el);return}
+ if(d.refVariation!=null){switchReferenceFace(Number(d.refVariation));return}
  if(d.refBack!=null){backReference();return}
  if(d.star){starChange(d.star);return}
  if(a==='info'){info();return}

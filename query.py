@@ -24,7 +24,7 @@ def connect(path=DB):
     if not path.is_file():
         raise ValueError("缺少本地数据库，运行 python build.py 生成。")
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    if con.execute("pragma user_version").fetchone()[0] != 5:
+    if con.execute("pragma user_version").fetchone()[0] != 6:
         con.close()
         raise ValueError("数据库结构需要更新，请运行 python build.py。")
     con.execute("PRAGMA query_only=ON")
@@ -47,21 +47,45 @@ def stats(con):
     return meta
 
 
+def matching_variant(variants, tokens, cost):
+    """Artwork-only variations share their parent skill. Upgrades can change cost."""
+    choices = [v for v in variants if v.get("game_skill_id")]
+    for term in tokens:
+        hits = [v for v in choices if term in fold(v["name_zh"]) or term == str(v["game_skill_id"])]
+        if hits:
+            choices = hits
+    return next((v for v in choices if cost is None or str(v["cost"]) == str(cost)), None)
+
+
 def search(con, query="", *, limit=20, offset=0, **filters):
     params, where = [], []
+    needle = fold(query)
+    tokens = [t for t in map(fold, query.split()) if t]
+    if query.strip() and not tokens:
+        return 0, []
     kind = filters.get("type")
     if kind:
         kind = TYPES.get(kind, kind)
         kinds = ("skill", "wheel_card") if kind == "pve_card" else ARCHIVES.get(kind, (kind,))
         where.append("type IN (" + ",".join("?" for _ in kinds) + ")")
         params.extend(kinds)
+        if kind == "pve_card":
+            where.append("category IS NOT 'derived_effects'")
     for key in ("role", "rarity", "category", "mode_scope"):
         if filters.get(key):
             where.append(key + "=?")
             params.append(filters[key])
-    if filters.get("cost") is not None:
-        where.append("CAST(json_extract(summary_json,'$.cost') AS TEXT)=?")
-        params.append(str(filters["cost"]).upper())
+    cost = filters.get("cost")
+    if cost is not None:
+        # Apply the same choice before COUNT and pagination as when returning a match.
+        faces = con.execute("""SELECT id, json_extract(record_json,'$.card_image_variants')
+                               FROM skills WHERE section='derived_cards'
+                               AND json_extract(record_json,'$.card_image_variants[0].game_skill_id') IS NOT NULL""")
+        matches = [key for key, data in faces if matching_variant(json.loads(data), tokens, cost)]
+        where.append("""CASE WHEN json_extract(summary_json,'$.card_image_variants[0].game_skill_id') IS NULL
+                        THEN CAST(json_extract(summary_json,'$.cost') AS TEXT)=?
+                        ELSE id IN (SELECT value FROM json_each(?)) END""")
+        params.extend([str(cost).upper(), json.dumps(matches)])
     if filters.get("realm"):
         where.append("(realm=? OR substr(realm,instr(realm,'·')+1)=?)")
         params.extend([filters["realm"].replace("晦暝", "晦瞑")] * 2)
@@ -97,10 +121,6 @@ def search(con, query="", *, limit=20, offset=0, **filters):
         if val is not None:
             where.append(f"json_extract(summary_json,'$.{key}')=?")
             params.append(val)
-    needle = fold(query)
-    tokens = [t for t in map(fold, query.split()) if t]
-    if query.strip() and not tokens:
-        return 0, []
     for token in tokens:
         where.append("instr(content, ?) > 0")
         params.append(token)
@@ -116,7 +136,13 @@ def search(con, query="", *, limit=20, offset=0, **filters):
     sql = ("SELECT summary_json FROM search_index" + condition + " ORDER BY " + order +
            "CASE type WHEN 'character' THEN 0 WHEN 'wheel' THEN 1 WHEN 'skill' THEN 2 "
            "WHEN 'stage' THEN 4 ELSE 3 END, rowid LIMIT ? OFFSET ?")
-    return total, [json.loads(row[0]) for row in con.execute(sql, [*params, limit, offset])]
+    results = [json.loads(row[0]) for row in con.execute(sql, [*params, limit, offset])]
+    for item in results:
+        if variants := item.get("card_image_variants"):
+            selected = matching_variant(variants, tokens, cost)
+            if selected and selected is not variants[0]:
+                item["matched_variant"] = selected
+    return total, results
 
 
 def brief(con, key):
@@ -165,6 +191,8 @@ def skill_summary(skill, level=None):
     doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
                                  "keywords", "max_level", "wording", "card_image", "card_image_kind",
                                  "card_image_source", "card_image_variants", "aliases", "flavor", "game_skill_id",
+                                 "game_skill_ids", "game_state_id", "node_kind", "member_ids", "child_card_ids",
+                                 "derived_from_id", "conditions",
                                  "potency_id", "potency_label", "talent_group_id", "realm_change", "references") if skill.get(k) is not None}
     if "talent_costs" in skill:
         doc["talent_costs"] = [v for v in skill["talent_costs"] if level is None or v["level"] == level]
@@ -427,11 +455,18 @@ def keyword_data(con, row, level):
             item.update(wheel_card(doc, level))
         elif doc["type"] == "skill":
             item["character_id"] = doc["character_id"]
+            for field in ("section", "node_kind", "slot_label", "member_ids", "game_state_id", "game_skill_id",
+                          "game_skill_ids", "card_image_kind", "card_image", "card_image_variants", "conditions"):
+                if field in doc:
+                    item[field] = doc[field]
             item["effect"] = doc["effects"][0]
             if len(doc["effects"]) > 1:
                 item["levels"] = len(doc["effects"])
         else:
             item["summary"] = doc["summary"]
+            if doc["details"].get("skill_only"):
+                for field in ("game_skill_id", "card_image", "skill_only"):
+                    item[field] = doc["details"][field]
     return list(matches.values())
 
 
@@ -665,11 +700,11 @@ def section_data(con, row, section, level=None):
             raise ValueError("没有此等级的属性快照，支持 1 和 10 至 90 的整十等级。")
         return dict(values, units=model.get("substat_units"),
                     default_bonus_levels=model.get("source_default_bonus_levels"))
-    if section in SKILL_SECTIONS and section in p:
-        return [skill_summary(q, level) for q in p[section]]
+    if section in SKILL_SECTIONS and p:
+        return [skill_summary(q, level) for q in p.get(section, [])]
     if section == "skills" and p:
-        return {group: [skill_summary(q, level) for q in p[group]]
-                for group in ("cards", "exalts", "derived_cards")}
+        return {group: [skill_summary(q, level) for q in p.get(group, [])]
+                for group in ("cards", "exalts", "derived_cards", "derived_effects")}
     if section == "effect" and row["type"] == "skill":
         return skill_summary(row, level)
     if section in ("enhancement", "effect") and row["type"] == "wheel":
@@ -707,7 +742,7 @@ def get(con, key, section=None, level=None):
     result = dict(id=row["id"], type=row["type"], name=row["name"], section=section,
                   mode_scope=row.get("mode_scope", "unknown"), source_url=source_url(row),
                   data=section_data(con, row, section, level))
-    if section in ("keywords", "derived_cards", "stories", "story", "potencies", "deepening", "realm_rules", "outfits", "affinity", "arena", "seasons",
+    if section in ("keywords", "derived_cards", "derived_effects", "stories", "story", "potencies", "deepening", "realm_rules", "outfits", "affinity", "arena", "seasons",
                    "training", "ranks", "experience", "milestones", "combat_forms", "enemy_skills",
                    "pieces", "farm_stages", "recommended_covenants") or row["type"] == "enemy" and section == "skills":
         game = next((s for s in row.get("sources", []) if s.get("source_kind") == "game_data"), {})

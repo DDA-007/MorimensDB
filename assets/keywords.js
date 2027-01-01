@@ -5,8 +5,8 @@ const referenceTargets=new Map(),referencePatterns=new WeakMap();
 for(const owner of records){
  const d=owner.details,p=d.pve_profile;
  if(p){
-  for(const group of ['cards','exalts','derived_cards','talents','enlightens','deepening_skills']){
-   for(const q of p[group])referenceTargets.set(q.id,{owner,q,group});
+  for(const group of pveSections){
+   for(const q of p[group]||[])referenceTargets.set(q.id,{owner,q,group});
   }
   for(const shape of d.forms?.alternatives||[]){
    for(const g of [...shape.skillGroups,...shape.upgradeGroups]){
@@ -71,7 +71,7 @@ function referenceText(scope,content,tier){
   if(hasQuotes)pos++;
   const suffix=/^[，。！？、；：]/.test(text.slice(pos))?text[pos++]:'';
   const button=(marked?'「':'')+referenceButton(id,body,tier)+(marked?'」':'')+suffix;
-  html+=(marked||suffix)&&body.length<=7?'<span class="term-unit">'+button+'</span>':button;
+  html+=(marked||suffix)&&(body.length<=7||scope.card_image_kind==='none'&&body.length<=10)?'<span class="term-unit">'+button+'</span>':button;
  }
  return html+esc(text.slice(pos))
 }
@@ -149,6 +149,9 @@ function wheelRouteFocus(r,part){
  el.focus({preventScroll:true});
  el.scrollIntoView({block:'center'});
 }
+function conditionRows(q,tier){
+ return (q.conditions||[]).map(row=>`<div class="kw-condition"><strong>${referenceText(q,row.condition,tier)}</strong><div class="effect">${referenceText(q,row.effect,tier)}</div></div>`).join('')
+}
 function keywordDefinitions(scope,tier,entries){
  const name=scope.name||scope.name_zh,d=scope.details||scope,at=Math.min(3,tier??0);
  const txt=d.rank_effects?.[at]||scope.summary;
@@ -156,7 +159,7 @@ function keywordDefinitions(scope,tier,entries){
  const cost=d.cost!=null?`<span class="wc-cost"><b>${d.cost}</b> ${costText(d.cost_unit)}</span>`:'';
  const chips=keywordChips(d,tier);
  const compare=d.rank_effects?keywordLevels(d,d.rank_effects,at,true):'';
- const extra=(d.conditions||[]).map(row=>`<div class="kw-condition"><strong>${esc(row.condition)}</strong><div class="effect">${referenceText(d,row.effect,tier)}</div></div>`).join('');
+ const extra=conditionRows(d,tier);
  return `<div class="kw-summary">${img}<div>${cost}<p class="reading effect">${referenceText(d,txt,tier)}</p>${chips?'<div class="kw-chips">'+chips+'</div>':''}</div></div>${extra}${compare}${entries||''}`
 }
 function keywordLevels(q,lines,current,wheel){
@@ -171,12 +174,14 @@ function glossaryPanel(r){
 function referenceLink(href,label){
  return `<a class="kw-source" href="${esc(href)}">${esc(label)}${icon('right',15)}</a>`
 }
-function referenceCardView(target,tier){
- const {owner,q,group}=target,wheel=group==='wheel_card';
+function referenceCardView(target,tier,variation=derivedVariation){
+ const {owner,group}=target,wheel=group==='wheel_card';
+ const q=cardVersion(target.q,variation);
  const name=q.name||q.name_zh;
  const at=wheel?Math.min(3,tier??0):q.max_level?(talentMax?q.effects.length-1:0):Math.min(q.effects.length,level)-1;
  const multi=new Set(q.effects).size>1;
- const page=wheel?wheelCardRoute(owner,q)+'/e-'+at:route(owner)+(group==='forms'?'/theophany':/talents|enlightens|deepening_skills/.test(group)?'/talents':'/skills');
+ const derived=group==='derived_cards'||group==='derived_effects';
+ const page=wheel?wheelCardRoute(owner,q)+'/e-'+at:route(owner)+(group==='forms'?'/theophany':/talents|enlightens|deepening_skills/.test(group)?'/talents':derived?'/skills/'+(q.game_skill_id||q.game_state_id||q.id):'/skills');
  const subtitle=wheel?'命轮衍生牌 · E'+at:target.section||q.potency_label||q.slot_label||(group==='talents'?'天赋':'衍生卡');
  const chips=keywordChips(q,tier);
  const art=q.card_image?`<img class="kw-portrait" width="406" height="614" alt="${esc(name)}牌面" ${imageAttrs(q.card_image)}>`:'';
@@ -186,8 +191,17 @@ function referenceCardView(target,tier){
  const variants=multi?`<details class="kw-compare" ${wheel?'open':''}><summary>${wheel?'各阶效果':'各级效果'}</summary>${keywordLevels(q,q.effects,at,wheel)}</details>`:'';
  const origin=q.derived_from_id&&referenceTargets.get(q.derived_from_id)?.q;
  const from=origin?`<div class="kw-from">源自 ${referenceButton(origin.id,origin.name_zh)}</div>`:'';
- return [name,`<div class="kw-summary">${art}<div><div class="kw-meta">${cost}${esc(subtitle)}${!wheel&&multi?' · Lv.'+(at+1):''}</div>${text}
- ${chips?'<div class="kw-chips">'+chips+'</div>':''}${from}</div></div>${variants}${referenceLink(page,owner.name+' · '+(wheel?'命轮详情':'唤醒体档案'))}`]
+ const switcher=q.variation!=null?`<div class="seg face-variants" role="group" aria-label="卡牌形态">${q.card_image_variants.map((v,i)=>`<button data-ref-variation="${i}" aria-pressed="${q.variation===i}">${esc(v.label)}</button>`).join('')}</div>`:'';
+ return [name,`<div class="kw-summary">${art}<div>${switcher}<div class="kw-meta">${cost}${esc(subtitle)}${!wheel&&multi?' · Lv.'+(at+1):''}</div>${text}${variationRule(q)}
+ ${chips?'<div class="kw-chips">'+chips+'</div>':''}${from}</div></div>${conditionRows(q,tier)}${variants}${referenceLink(page,owner.name+' · '+(wheel?'命轮详情':'唤醒体档案'))}`]
+}
+function switchReferenceFace(index){
+ const target=referenceTargets.get(modal.dataset.currentRef);
+ if(!target?.q?.card_image_variants?.[index])return;
+ const [name,body]=referenceCardView(target,undefined,index);
+ $('header h2',modal).textContent=name;
+ $('.dialog-body',modal).innerHTML=body;
+ $('[data-ref-variation][aria-pressed=true]',modal).focus({preventScroll:true})
 }
 function referenceView(id,tier){
  const target=referenceTargets.get(id),r=lookup(id);
@@ -209,8 +223,8 @@ function referenceView(id,tier){
   const related=sources.length&&sources.length<=8&&!d.realm_rules?`<div class="kw-related">${sources.map(s=>referenceLink(route(s),s.name)).join('')}</div>`:'';
   return [r.name,`<div class="kw-meta">${esc(r.role)}${d.rank_effects?' · E'+Math.min(3,tier??0):''}</div>${info}${related}${referenceLink(route(r),more)}`]
  }
- const img=d.portrait||r.image?.path||d.card_image;
- const photo=img?`<img class="kw-icon" alt="" ${imageAttrs(img)}>`:'';
+ const img=d.skill_only?d.card_image:d.portrait||r.image?.path||d.card_image;
+ const photo=img?`<img class="${d.skill_only?'kw-portrait':'kw-icon'}" alt="${d.skill_only?esc(r.name)+'牌面':''}" ${imageAttrs(img)}>`:'';
  return [r.name,`<div class="kw-summary">${photo}<div><p class="kw-meta">${esc([types[r.type],r.realm,r.role].filter(Boolean).join(' · '))}</p><p class="reading effect">${referenceText(d,r.summary,tier)}</p></div></div>${referenceLink(route(r),'查看'+r.name+'详情')}`]
 }
 

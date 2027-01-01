@@ -18,7 +18,7 @@ ARCHIVES = {
     "book": ("relic", "posse", "covenant", "orison", "enemy", "mode", "glossary"),
     "pvp": ("pvp_kit", "pvp_wheel", "pvp_posse", "pvp_state"),
 }
-SKILL_SECTIONS = ("cards", "exalts", "derived_cards", "talents", "enlightens", "deepening_skills")
+SKILL_SECTIONS = ("cards", "exalts", "derived_cards", "derived_effects", "talents", "enlightens", "deepening_skills")
 SECTIONS = ("stats", *SKILL_SECTIONS, "skills", "materials", "pvp", "animation", "profile", "forms",
             "builds", "recommended_for", "sets", "variants", "enhancement", "effect", "related", "keywords",
             "initial_relics", "dimensional_image", "story", "stories", "outfits", "potencies", "deepening", "realm_rules", "affinity",
@@ -48,6 +48,13 @@ def search_tuple(summary, aliases, parts):
     return (*(summary.get(k) for k in fields), fold(summary["name"]), terms(aliases),
             terms([summary.get(k) for k in fields] + aliases + parts),
             json.dumps(mini, ensure_ascii=False, separators=(",", ":")))
+
+
+def skill_terms(q):
+    """A card can have several skill IDs, or an upgrade with a different title."""
+    return [q.get("game_skill_id"), *q.get("game_skill_ids", ()), q.get("game_state_id"),
+            *q.get("aliases", ()), *(term for v in q.get("card_image_variants", ())
+                                   for term in (v.get("name_zh"), v.get("game_skill_id")))]
 
 
 def projections(cat, skills, atlas, pvp_cards, entries=()):
@@ -103,8 +110,8 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
             profile = d.get("pve_profile", {})
             for section in SKILL_SECTIONS:
                 for q in profile.get(section, []):
-                    parts.extend([q["name_zh"], q.get("name_en"), q.get("game_skill_id"), q.get("potency_id"),
-                                  q.get("talent_group_id"), *q.get("aliases", []), q["description"], q.get("description_en")])
+                    parts.extend([q["name_zh"], q.get("name_en"), *skill_terms(q), q.get("potency_id"),
+                                  q.get("talent_group_id"), q["description"], q.get("description_en")])
                     parts.extend(k.get("label") for k in q.get("keywords", []))
                     parts.extend(q["effects"][:1])
             for alt in d.get("forms", {}).get("alternatives", []):
@@ -151,10 +158,13 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
             mini["potency_label"] = q["potency_label"]
         if q.get("form_effects"):
             mini["first_effect"] = q["form_effects"][0]["sections"][0]["effect"]
-        yield search_tuple(mini, [q.get("name_en"), *q.get("aliases", [])], [
+        mini.update({k: q[k] for k in ("node_kind", "slot_label", "game_state_id", "game_skill_ids",
+                                        "card_image_variants", "conditions") if k in q})
+        yield search_tuple(mini, [q.get("name_en"), *skill_terms(q)], [
             r["name"], *r["aliases"], *r["details"].get("pinyin", []), q.get("slot_label"), q.get("form"),
-            q.get("slot"), q.get("potency_label"), q.get("game_skill_id"), q.get("potency_id"), q.get("talent_group_id"),
+            q.get("slot"), q.get("potency_label"), q.get("potency_id"), q.get("talent_group_id"),
             q.get("flavor"), q.get("description_en"), q.get("description"), *q["effects"],
+            *(part for c in q.get("conditions", ()) for part in (c["condition"], c["effect"])),
             *(k["label"] for k in q.get("keywords", []))
         ])
     for q in pvp_cards:

@@ -35,6 +35,10 @@ function fieldMatch(r,word){
  const d=r.details,base=route(r);
  if(!word||fold(r.name)===word)return '';
  const hit=(key,name)=>String(key)===word||fold(name).includes(word);
+ if(r.type==='character'){
+  const match=findDerivative(r,word);
+  if(match)return base+'/skills/'+match.key
+ }
  if(r.type==='wheel'&&d.derived_cards){
   const card=d.derived_cards.find(c=>fold(c.name)===word||c.game_ids.some(id=>String(id)===word))||d.derived_cards.find(c=>fold(c.name).includes(word));
   if(card){

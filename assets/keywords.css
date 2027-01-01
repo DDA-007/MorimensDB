@@ -103,6 +103,8 @@
 .kw-levels>div[aria-current=true]{background:#c38a2e14;color:var(--bright)}
 .kw-condition{grid-template-columns:minmax(6em,24%) minmax(0,1fr);padding-inline:0;margin-top:8px}
 .kw-condition strong{font-size:14px;font-weight:500;line-height:1.8;color:var(--gold)}
+.skill>.kw-condition,.face-layout .kw-condition{display:block;margin-top:0;border-top:1px solid var(--line);border-bottom:0;padding:8px 0 2px}
+.skill>.kw-condition .effect,.face-layout .kw-condition .effect{margin-top:4px}
 .kw-members{margin-top:16px}
 @media(max-width:600px){
  .kw-dialog{max-width:94vw}

@@ -30,7 +30,8 @@
 - 造物详情可以按篇章和品质切换版本。展开「对照其他版本」可查看差异，调整守密人等级时，对照效果也会随之更新。
 - 点击卡牌、技能、天赋、启灵或命轮文本中带下划线的词，可以查看对应的状态、卡牌与规则。逐层点开时，左上角的返回键或 Esc 会回到上一层。也可以在[术语](https://dda-007.github.io/MorimensDB/#glossary)中按类别查找 317 条解释。
 - [从黑暗到黑暗](https://dda-007.github.io/MorimensDB/#wheel/wheel-0180)在探索开始时生成[坠入黑夜](https://dda-007.github.io/MorimensDB/#wheel/wheel-0180/card-152247)，打出后依次变成「灵性演化」与「黑潮重生」。切换强化档位可查看当阶效果。在命轮页输入衍生牌名或技能编号，按回车可定位到这张牌。
-- 打开[卡拉布的技能](https://dda-007.github.io/MorimensDB/#character/awakener-0060)，点击牌面后可用方向键翻页，再点一次切换原图。40 条角色衍生卡使用已核对的专用牌面，其余沿用所属角色的卡图。放大[「24」](https://dda-007.github.io/MorimensDB/#character/awakener-0001)的打击、防御、异种共生或纷乱切割，可切换抑郁人格和躁狂人格的两种牌面。
+- 角色的 124 条带图衍生记录中，84 条使用角色通用卡图，40 条使用对应的状态牌图。另有 14 条[衍生机制](https://dda-007.github.io/MorimensDB/#character/awakener-0060/skills/144508)，包含组合规则、选项组和附加状态。点击名称即可查看成员与效果，例如[达芙黛尔的千面幻象](https://dda-007.github.io/MorimensDB/#character/awakener-0012/skills/derived.daffodil.thousand-mirage)。
+- [庞托斯的囚魇](https://dda-007.github.io/MorimensDB/#character/awakener-0058/skills/152306)可以切换普通和双生形态，牌图、名称与算力消耗同步变化。点击牌面后可用方向键翻页，再点一次切换原图。放大[「24」](https://dda-007.github.io/MorimensDB/#character/awakener-0001)的打击、防御、异种共生或纷乱切割，可切换抑郁人格和躁狂人格的两种牌面。
 - 打开[第一禁区·癫狂](https://dda-007.github.io/MorimensDB/#map/153490)，点击初始造物「失声唱机+」查看凋亡套装加成。进入[造物详情](https://dda-007.github.io/MorimensDB/#relic/relic-0220/relic-variant-0360)可以继续查看同套成员。
 - 试试[第 76 期第三禁区的起始位置](https://dda-007.github.io/MorimensDB/#map/153394?layout=1&x=3&y=6)。同一格的多个候选都会列出，地址栏保留布局、位置或分支。
 - 在[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)按定位、界域或算力筛选。搜索「迷宫陷阱」可定位到阿格里帕的技能。点击[无知供奉](https://dda-007.github.io/MorimensDB/#pvp_kit/caraboo/skill-145975)中的「嘲讽」可查看规则。打开[赐福](https://dda-007.github.io/MorimensDB/#pvp_state/146154)可反查 6 张相关卡牌。
@@ -59,6 +60,8 @@ python query.py --type 全部资料 --limit 5
 python query.py --type pvp_card --cost X
 python query.py --id character:awakener-0063 --section dimensional_image
 python query.py --id character:awakener-0060 --section animation
+python query.py --id character:awakener-0060 --section derived_effects
+python query.py "双生·掳掠之魇" --type skill --cost 2
 python query.py --type stage --category 融灾 --period 76 --difficulty 癫狂
 python query.py --id relic:relic-0220 --section sets
 python query.py --id stage:153394 --section initial_relics

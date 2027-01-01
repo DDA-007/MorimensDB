@@ -46,7 +46,8 @@ TOOLS = [
              "role": S, "rarity": S, "category": S, "limit": number(1, 50), "offset": number(0, 2147483647)
          })),
     tool("morimens_get", "按搜索返回的 ID 读取原始记录或指定部分。角色优先用 section，skills 含指令卡、"
-         "狂气爆发和衍生卡，card_image 为牌面路径。造物 sets 返回套装成员、3 件和 6 件效果，variants 含强化关联。技能 level 为 1 至 6，天赋按各自上限，属性快照支持 1 和 10 至 90 的整十等级。"
+         "狂气爆发、衍生卡 derived_cards 和衍生机制 derived_effects。后者没有牌面，按 member_ids 查具体选项。"
+         "card_image 为牌面路径，card_image_variants 含双生等形态。造物 sets 返回套装成员、3 件和 6 件效果，variants 含强化关联。技能 level 为 1 至 6，天赋按各自上限，属性快照支持 1 和 10 至 90 的整十等级。"
          "故事 stories、外观 outfits、启灵 enlightens 只有 3 项，人格深化 deepening 的 level 为 +1 至 +12，potencies 为完整顺序。realm_rules 查询界域规则，王权神授用 forms 查两种形态的分段效果。同调率 affinity、升格 milestones、升级经验 experience。经验的 level 指目标等级。密契 pieces、怪物 combat_forms 和 enemy_skills。mode:traphase 的 arena 含赛季、段位和训练阵容。"
          "keywords 展开角色、技能、命轮、衍生牌或术语的关联解释。命轮 derived_cards 返回全部衍生牌，wheel_card 可通过 next_id 追踪变化，effect 按命轮强化档位读取。"
          "命轮 effect 的 level 为 0 至 15（纪念命轮无强化档位）。造物、钥令、角色维度影像 dimensional_image 与关卡初始造物 initial_relics 使用守密人等级 1 至 100。角色 builds 为社区配装。角色、命轮和钥令用 pvp 查看相位对弈效果。pvp_card 为单张对弈卡，pvp_state 可用 cards 反查相关卡牌。关卡 events 列出事件。用 event:编号 的 choices 查看选项、条件、奖励和后续事件。关卡 guide、stars、rewards、resonances、enemies 可查目标、星级、奖励、章节共鸣和敌人，浮动关卡的 level 表示守密人等级。关卡 node_list 含具名节点及初始造物，layouts、nodes、battles 为原始关联。", schema({

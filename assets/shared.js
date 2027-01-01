@@ -45,6 +45,11 @@ function sigil(v){
  return '<img class="sigil" alt="" src="'+esc(window.artPathFor?.(local)||local)+'">'
 }
 const titleOf=r=>r?.name_zh||r?.name||r?.name_en||'';
+const pveSections=['cards','exalts','derived_cards','derived_effects','talents','enlightens','deepening_skills'];
+function skillTerms(q){
+ return [q.name_zh,q.name_en,q.game_skill_id,...(q.game_skill_ids||[]),q.game_state_id,...(q.aliases||[]),
+  ...(q.card_image_variants||[]).flatMap(v=>[v.name_zh,v.game_skill_id])]
+}
 function choice(id,label,items,value,extra=''){
  const opts=items.map(i=>Array.isArray(i)?i:[i,i]);
  const name=opts.find(([k])=>String(k)===String(value))?.[1]||label;

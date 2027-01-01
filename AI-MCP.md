@@ -87,7 +87,7 @@ python query.py --id enemy:300c-32-34-300d --section map_encounters
 
 | 需要的内容 | 选择的 `section` |
 | --- | --- |
-| 常规战斗 | `cards`、`exalts`、`derived_cards`，或用 `skills` 一起读取。`talents`、`enlightens` 和 `deepening_skills` 单独查，`forms` 含诞临权能和强化。 |
+| 常规战斗 | `cards`、`exalts`、`derived_cards`、`derived_effects`，或用 `skills` 一起读取。`talents`、`enlightens` 和 `deepening_skills` 单独查，`forms` 含诞临权能和强化。 |
 | 培养与档案 | `stats`、`materials`、`profile`、`animation`、`related`、`builds`。`pvp` 返回相位对弈资料。 |
 | 命轮 | `effect` 或 `enhancement`。`level=0..3` 对应 E0 至 E3，`4..15` 对应 E3 + 1 至 E3 + 12。`recommended_for` 反查社区推荐。 |
 | 其他 | 密契用 `sets`，刻印用 `variants`，造物和钥令用 `effect` 或 `variants`，怪物用 `map_encounters`。 |
@@ -131,6 +131,11 @@ WHERE source_id = 'wheel_card:152247';
 
 ```powershell
 python query.py --id character:awakener-0060 --section derived_cards
+python query.py --id character:awakener-0060 --section derived_effects
+python query.py --id derived.caraboo.blessing-prices --section keywords
+python query.py --id derived.lotan-cetarchon.primordial-memory --section keywords
+python query.py "152306" --type skill --cost 2
+python query.py "57339" --type skill
 python query.py --type relic --category 凋亡
 python query.py "融灾禁区" --type relic
 python query.py --id relic:relic-0220 --section variants --level 70
@@ -138,8 +143,11 @@ python query.py --id relic:relic-0164 --section sets --level 70
 python query.py --id stage:153490 --section initial_relics --level 70
 ```
 
-- 指令卡、狂气爆发、衍生卡和对弈卡牌的 `card_image` 是相对于图鉴根目录的逻辑路径。`card_image_kind` 为 `awakener` 时使用通用角色卡图，`dedicated` 表示已核对的专属图，`shared` 表示未能单独核对的衍生条目沿用角色卡图。查询卡牌时保留卡名、类别、费用与效果，不要通过相同图片合并卡牌。
-- 用 `from content_reader import read_image` 后调用 `read_image(card["card_image"])`，可统一获取独立文件和分组存储的 WebP 图像字节。「24」的四张双形态指令卡在 `card_image_variants` 中给出人格名 `label` 和路径 `path`。
+- 角色 `derived_cards` 收录 124 条带图衍生记录，包含达芙黛尔的 28 个附加选项（`node_kind=option`）。`card_image_kind=awakener` 表示配置指定角色通用图，共 84 条。`dedicated` 表示使用对应状态图，共 40 条。相同图片可以对应多个不同效果，按条目 ID 区分。
+- 角色 `derived_effects` 单列 14 条无独立牌面的机制。`node_kind` 分为 `group`（总称或分组）、`step`（选择步骤）、`state`（附加状态）。这些条目明确标记 `card_image_kind=none`，不设 `card_image`，无需补图。用 `member_ids` 找下一级条目，或用 `keywords` 展开一层。原有 ID 仍可查询。按类型查找时使用 `--type skill --category derived_effects`。
+- `game_skill_id` 或 `game_skill_ids` 记录对应的游戏技能编号，`game_state_id` 记录状态编号。同图技能可能有不同的触发条件，按 `conditions[].game_skill_id` 核对超限变化。例如戈利亚「蛰伏」的超限编号为 `57339`，生成 2 张「斩首重创」。
+- `card_image` 是相对于图鉴根目录的逻辑路径。用 `from content_reader import read_image` 后调用 `read_image(card["card_image"])`，可读取独立文件和分组存储的 WebP 字节。`card_image_variants` 首项为默认牌面。「24」的变体提供人格名 `label` 和路径 `path`。庞托斯的双生变体还提供技能编号、名称、费用、额外生效次数、牌库计数和规则 ID。搜索命中双生形态时优先读取 `matched_variant`。
+- `card_faces` 按图鉴条目列出默认牌面。`derived_card_faces` 按游戏技能编号展开 168 行，包含三张双生囚魇。同一效果的多个配置会共用 `card_id`，统计图鉴条目时按它去重。
 - 造物的 `variants[].group_zh` 表示所属类型。按具体变体的 `set_id` 关联 `details.sets`，按 `set_points` 累积件数，阈值见 `bonuses[].pieces`。同一造物在忘却篇和星辰篇可有不同分类。仅在变体有对应 `set_id` 时应用套装效果。`upgrade_to` 与 `upgraded_from` 为同一档案里的关联变体编号。
 - 搜索「融灾禁区」返回 104 份造物档案。按 `variants[].acquisition_modes` 匹配具体获取途径时得到 114 个版本。`initial_stage_count` 记录该版本在融灾关卡中作为初始造物出现的关卡数。空的获取途径数组表示来源待确认。
 - 重现网页筛选时，在同一个版本内判断篇章 `category_zh`、品质 `tier_zh`、类型 `group_zh` 和获取途径。同一条件内取并集，条件之间取交集。筛选后按 `relic_id` 去重，再计数和分页。图鉴中的 338 件造物含 638 个版本。不同造物可能共用图片。
@@ -264,7 +272,7 @@ python query.py --id wheel:wheel-0003 --section pvp
 | `data/field_entries.jsonl` | 按游戏编号索引怪物配置、怪物技能、角色故事、密契单件、共鸣、地图事件和命轮衍生牌，共 4,085 项。 |
 | `data/stages.jsonl` | 每行一关。所有布局、节点名、候选敌人和分支已展开。 |
 | `data/maps.json` | 共享地图表。用布局、节点、战斗和敌人编号查表，可另查墙格及基础数值。 |
-| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 5。旧快照可运行 `python build.py` 重建。 |
+| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 6。旧快照可运行 `python build.py` 重建。 |
 
 ```sql
 SELECT s.name, e.monster_id, o.name AS action
@@ -280,6 +288,10 @@ SELECT name, level, cost, effect FROM resonance_levels WHERE game_id=17594 ORDER
 
 SELECT card_id, section, name, image, image_kind
 FROM card_faces WHERE character_id = 'character:awakener-0060';
+
+SELECT game_skill_id, name, cost, image, rule_id
+FROM derived_card_faces WHERE character_id = 'character:awakener-0058'
+ORDER BY card_id, cost;
 
 SELECT c.id, c.name, c.cost, c.cost_unit, c.effect, o.record_id
 FROM pvp_cards c JOIN pvp_card_owners o ON o.card_id = c.id

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from atlas_maps import attach_encounters, build_atlas, stage_document
 from equipment import browser_values
 from field_index import field_entries
-from lookup_index import create_search_index
+from lookup_index import SKILL_SECTIONS, create_search_index
 from traphase import card_index
 
 ROOT = Path(__file__).resolve().parent
@@ -161,12 +161,50 @@ def load_catalog(path):
     return cat
 
 
+def validate_derivatives(profile, owner, posses):
+    """Visual grouping alone does not tell us if a skill has a real card face."""
+    cards = profile.get("derived_cards", ())
+    effects = profile.get("derived_effects", ())
+    members = {q["id"] for q in (*cards, *effects)} | posses
+    for q in effects:
+        kind, children = q.get("node_kind"), q.get("member_ids", [])
+        if (kind not in ("group", "step", "state") or not q.get("slot_label")
+                or q.get("card_image_kind") != "none"
+                or any(k in q for k in ("card_image", "card_image_source", "card_image_variants",
+                                        "game_skill_id", "game_skill_ids"))):
+            raise ValueError(f"{owner}: invalid non-card effect {q['id']}")
+        if kind == "state" and (not q.get("game_state_id") or children):
+            raise ValueError(f"{owner}: invalid attached state {q['id']}")
+        if kind != "state" and (not children or len(children) != len(set(children))
+                                or q["id"] in children or not set(children) <= members
+                                or not set(children) <= set(q.get("references", {}).values())):
+            raise ValueError(f"{owner}: invalid members for {q['id']}")
+    for q in cards:
+        ids = q.get("game_skill_ids", [q.get("game_skill_id")])
+        if (q.get("card_image_kind") not in ("awakener", "dedicated") or not q.get("card_image")
+                or not ids or not all(type(i) is int and i > 0 for i in ids)
+                or ("game_skill_ids" in q and "game_skill_id" in q)):
+            raise ValueError(f"{owner}: invalid derived card {q['id']}")
+        variants = q.get("card_image_variants")
+        if variants:
+            first = variants[0]
+            if any(first.get(k) != q.get(k) for k in ("game_skill_id", "name_zh", "cost")):
+                raise ValueError(f"{owner}: inconsistent default variant for {q['id']}")
+            for v in variants[1:]:
+                if (not v.get("game_skill_id") or not v.get("name_zh") or v.get("cost") is None
+                        or v.get("rule_id") not in q.get("references", {}).values()):
+                    raise ValueError(f"{owner}: incomplete variant for {q['id']}")
+
+
 def validate_reader_links(cat):
     """Keep card paths local and verify membership against the specific relic variant."""
     groups, owners = {}, {}
+    posses = {r["id"] for r in cat["records"] if r["type"] == "posse"}
     for row in cat["records"]:
         d, key = row["details"], row["id"]
         p = d.get("pve_profile", {})
+        if p:
+            validate_derivatives(p, key, posses)
         for section in ("cards", "exalts", "derived_cards", "enlightens", "deepening_skills", "traphase_cards", "traphase_derived"):
             cards = (d if section.startswith("traphase_") else p).get(section, [])
             for q in cards:
@@ -237,7 +275,7 @@ def iter_skills(cat):
         detail = row["details"]
         owner = dict(character_id=row["id"], character_name=row["name"])
         profile = detail.get("pve_profile", {})
-        for group in ("cards", "exalts", "derived_cards", "talents", "enlightens", "deepening_skills"):
+        for group in SKILL_SECTIONS:
             for pos, q in enumerate(profile.get(group, ()), 1):
                 yield dict(q, **owner, section=group, position=pos)
         for alt in detail.get("forms", {}).get("alternatives", []):
@@ -295,7 +333,7 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
     try:
         con.executescript("""
         PRAGMA foreign_keys=ON;
-        PRAGMA user_version=5;
+        PRAGMA user_version=6;
         CREATE TABLE metadata(key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
         CREATE TABLE records(
           id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
@@ -395,6 +433,20 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
                  'traphase_cards', c.key + 1, json_extract(c.value,'$.name_zh'),
                  json_extract(c.value,'$.card_image'), json_extract(c.value,'$.card_image_kind')
           FROM records r, json_each(r.details_json,'$.traphase_cards') c WHERE r.type='pvp_kit';
+        CREATE VIEW derived_card_faces AS
+          SELECT s.character_id, s.id AS card_id, g.value AS game_skill_id, s.name, s.cost,
+                 json_extract(s.record_json,'$.card_image') AS image,
+                 json_extract(s.record_json,'$.card_image_kind') AS image_kind, NULL AS rule_id
+          FROM skills s, json_each(COALESCE(json_extract(s.record_json,'$.game_skill_ids'),
+                                             json_array(json_extract(s.record_json,'$.game_skill_id')))) g
+          WHERE s.section='derived_cards'
+          UNION ALL
+          SELECT s.character_id, s.id, json_extract(v.value,'$.game_skill_id'),
+                 json_extract(v.value,'$.name_zh'), json_extract(v.value,'$.cost'),
+                 json_extract(v.value,'$.path'), json_extract(s.record_json,'$.card_image_kind'),
+                 json_extract(v.value,'$.rule_id')
+          FROM skills s, json_each(s.record_json,'$.card_image_variants') v
+          WHERE s.section='derived_cards' AND v.key>0;
         CREATE VIEW relic_variants AS
           SELECT r.id AS relic_id, json_extract(v.value,'$.id') AS variant_id,
                  coalesce(json_extract(v.value,'$.name_zh'),r.name) AS name,
