@@ -100,6 +100,7 @@ function watchMoviePreview(r){
 }
 
 function sidePanel(r){
+ if(isDuel(r.type))return '';
  const art=artPath(r),name=esc(displayName(r));
  const links=r.type==='character'?linked(r,'wheel'):r.type==='wheel'?linked(r,'character'):[];
  const movies=(r.animations||[]).filter(a=>a.kind==='local');
@@ -109,6 +110,7 @@ function sidePanel(r){
  ${links.length?`<section class="relations">${subHead(r.type==='character'?'关联命轮':'关联唤醒体')}${links.map(tiny).join('')}</section>`:''}</aside>`;
 }
 function detailName(r){
+ if(isDuel(r.type))return pvpHeading(r);
  const d=r.details,f=form&&d.forms?.alternatives[0],version=focusedRelic(r);
  const rarity=version?version.rarity:r.rarity;
  return `<div class="identity"><div>${labelLine(f?.name||version?.name_en||d.name_en||types[r.type])}<div class="title-row"><h1>${esc(displayName(r))}</h1>${rarity?`<span class="rarity">${esc(rarity)}</span>`:''}</div>
@@ -119,16 +121,16 @@ function renderDetail(r,tab,subtab=''){
  focusVariant=r.details.variants?.find(v=>v.id===tab)?.id||(r.type==='relic'?r.details.variants[0].id:'');
  const i=entryIndex(r);
  const special=['character','wheel'].includes(r.type);
- const title=context==='star'?types.star:context==='book'&&!browses.book.category?types.book:types[r.type]+(special?'图鉴':'');
+ const title=context==='star'?types.star:context==='pvp'?types.pvp:context==='book'&&allBooks(browses.book.category)?(browses.book.category?types.all:types.book):types[r.type]+(special?'图鉴':'');
  form=tab==='theophany'&&!!r.details.forms;
  document.title=displayName(r)+' · 忘却前夜图鉴';
  const previous=preserveFigure(r);
  buildChoice=Math.max(0,(r.details.builds||[]).findIndex(b=>b.default));
  main.innerHTML=`<div class="wrap detail">
- <div class="detail-nav"><div class="ret"><a href="${context==='book'?esc(libraryAddress(browses.book)):'#'+context}" class="back">${icon('back')}返回${title}</a>
+ <div class="detail-nav"><div class="ret"><a href="${esc(backAddress())}" class="back">${icon('back')}返回${title}</a>
  <div class="arrows"><button data-action="prev" aria-label="上一项" title="${esc(listing[i-1]?.name)}" ${i<=0?'disabled':''}>${icon('left')}</button><span>${i+1} / ${listing.length}</span><button data-action="next" aria-label="下一项" title="${esc(listing[i+1]?.name)}" ${i+1>=listing.length?'disabled':''}>${icon('right')}</button></div></div>
  <div class="actions">${starBtn(r,true)}${special?btn('compare','对比','compare'):''}${btn('copy','复制资料','copy')}${btn('export','导出','download')}</div></div>
- <div class="d-layout ${special?'':'secondary'} ${r.image?.path?'':'no-art'}">${sidePanel(r)}<section class="d-main"><div class="detail-heading">${detailName(r)}${spritePanel(r,form,previous)}</div><div id="tabs"></div><div id="chapter"></div><div class="detail-foot">${btn('sources','查看资料来源','book','quiet')}<small>国际服　/　${db.generated_at}</small></div></section></div></div>`;
+ <div class="d-layout ${special?'':'secondary'} ${r.image?.path&&!isDuel(r.type)?'':'no-art'}">${sidePanel(r)}<section class="d-main"><div class="detail-heading">${detailName(r)}${spritePanel(r,form,previous)}</div><div id="tabs"></div><div id="chapter"></div><div class="detail-foot">${btn('sources','查看资料来源','book','quiet')}<small>国际服　/　${db.generated_at}</small></div></section></div></div>`;
  watchFigure(previous,r,form);watchMoviePreview(r);switchTab((form&&subtab)||tab||'');
 }
 function switchTab(tab){
@@ -142,7 +144,7 @@ function switchTab(tab){
 }
 function renderChapter(){
  const r=active;
- $('#chapter').innerHTML=r.type==='character'?({skills:skillDeck,talents:talentsPanel,stats:statPanel,materials:materialPanel,builds:buildPanel,profile:bioPanel,pvp:pvpPanel,theophany:formPanel}[currentTab])(r):r.type==='wheel'?wheelPanel(r)+recommendedFor(r):otherPanel(r);
+ $('#chapter').innerHTML=r.type==='character'?({skills:skillDeck,talents:talentsPanel,stats:statPanel,materials:materialPanel,builds:buildPanel,profile:bioPanel,pvp:pvpPanel,theophany:formPanel}[currentTab])(r):r.type==='wheel'?wheelPanel(r)+duelCounterpart(r)+recommendedFor(r):otherPanel(r);
 }
 function summaryStats(r){
  return `<dl class="primary-stats">${primaryNames.map((k,i)=>`<div><dt>${icon(['heart','attack','shield'][i],18)} ${statNames[k]}</dt><dd>${num(primary(r)[k])}</dd></div>`).join('')}</dl>`
@@ -150,21 +152,23 @@ function summaryStats(r){
 const skillLabels={Strike:'基础打击',Defense:'基础防御',Skill1:'技能 Ⅰ',Skill2:'技能 Ⅱ',Rouse:'灵知觉醒',Exalt:'狂气爆发',OverExalt:'超限爆发',AbsoluteAxiom:'最终法则',E1:'启灵 Ⅰ',E2:'启灵 Ⅱ',E3:'启灵 Ⅲ'};
 function cardFace(q,label,key=q.id){
  if(!q.card_image)return '';
- return `<button class="card-face" data-face="${esc(key)}" aria-label="放大${esc(titleOf(q))}牌面" aria-haspopup="dialog">
+ return `<button class="card-face" data-face="${esc(key)}" aria-label="放大${esc(titleOf(q))}牌面${q.card_image_variants?'，可切换人格':''}" aria-haspopup="dialog">
   <img alt="${esc(titleOf(q))}牌面" loading="lazy" decoding="async" width="406" height="614" ${imageAttrs(q.card_image)}>
-  <span class="face-caption">${esc(label||'衍生卡')}</span><span class="face-zoom">${icon('zoom',13)}</span>
+  ${q.card_image_variants?'<span class="face-count">双形态</span>':''}<span class="face-caption">${esc(label||'衍生卡')}</span><span class="face-zoom">${icon('zoom',13)}</span>
  </button>`
 }
-function facePreview(key,raw=false){
+function facePreview(key,raw=false,variation=0){
  const duel=key.startsWith('duel-');
- const kit=duel?(active.type==='pvp_kit'?active:linked(active,'pvp_kit')[0]):null;
- const owner=duel?lookup(kit.details.character_id):active;
- const p=pve(owner),cards=duel?kit.details.traphase_cards:[...p.cards,...p.exalts,...p.derived_cards,...p.enlightens];
+ const kit=duel?(isDuel(active.type)?active:linked(active,'pvp_kit')[0]):null;
+ const owner=duel?lookup(kit.details.character_id)||kit:active;
+ const p=pve(owner),cards=duel?duelCards(kit):[...p.cards,...p.exalts,...p.derived_cards,...p.enlightens];
  const q=duel?cards[+key.slice(5)]:cards.find(c=>c.id===key);
  if(!q?.card_image)return;
+ const variants=q.card_image_variants||[],selected=variants[variation]||variants[0];
+ const switcher=variants.length?`<div class="seg face-variants" role="group" aria-label="人格牌面">${variants.map((v,i)=>`<button data-face="${esc(key)}" data-variation="${i}" aria-pressed="${selected===v}" aria-label="${esc(v.label)}牌面">${esc(v.label)}</button>`).join('')}</div>`:'';
  const faces=$$('#chapter [data-face]').map(b=>b.dataset.face),index=faces.indexOf(key);
  const name=titleOf(q),kind=duel?q.kind:skillLabels[q.slot]||'衍生卡';
- const cost=q.cost!=null?String(q.cost)+' '+(q.cost_unit||'算力'):q.count>1?'× '+q.count+' 张':'';
+ const cost=duel?duelPrice(q):q.cost!=null?String(q.cost)+' '+(q.cost_unit||'算力'):q.count>1?'× '+q.count+' 张':'';
  const lv=duel?0:Math.min(level,q.effects.length);
  const effect=duel?q.effect:q.effects[lv-1];
  const next=(step,dir,title)=>`<button data-face="${esc(faces[(index+step+faces.length)%faces.length])}" aria-label="${title}" title="${title}">${icon(dir,18)}</button>`;
@@ -172,13 +176,13 @@ function facePreview(key,raw=false){
  const keepFocus=modal.open&&modal.classList.contains('face-view')?document.activeElement?.getAttribute('aria-label'):null;
  popup(duel?owner.name+' · 相位对弈':owner.name+' · 卡牌',`<div class="face-layout">
   <button class="face-large" data-face="${esc(key)}" data-original="${!raw}" aria-pressed="${raw}" aria-label="切换原图">
-    <img ${imageAttrs(q.card_image)} alt="${esc(name)}牌面" width="406" height="614">
+    <img ${imageAttrs(selected?.path||q.card_image)} alt="${esc(name)}${selected?` · ${esc(selected.label)}`:''}牌面" width="406" height="614">
     <span class="face-inscription"><small>${esc(kind)}${cost?'　·　'+esc(cost):''}</small><strong>${esc(name)}</strong></span>
   </button>
   <section><div class="face-tools">${controls}<button class="quiet" data-face="${esc(key)}" data-original="${!raw}" aria-label="切换卡牌文字">${icon('eye',16)}${raw?'显示文字':'查看原图'}</button></div>
-   <h3 aria-live="polite">${esc(name)}${!duel&&q.effects.length>1?`<small>Lv.${lv}</small>`:''}</h3>
+   ${switcher}<h3 aria-live="polite">${esc(name)}${!duel&&q.effects.length>1?`<small>Lv.${lv}</small>`:''}</h3>
    <p class="face-meta">${esc([kind,cost].filter(Boolean).join(' · '))}</p>
-   <div class="effect">${duel?esc(effect):rich(effect)}</div>
+   <div class="effect">${duel?duelEffect(q):rich(effect)}</div>
    ${duel?'':`<button class="btn" data-skill="${esc(key)}">技能详情 ${icon('right',15)}</button>`}
   </section>
  </div>`,'face-view');
@@ -294,18 +298,6 @@ function bioPanel(r){
  <dl class="datum-grid">${Object.entries(meta).filter(([,v])=>v&&v!=='?').map(([k,v])=>panel(k,v)).join('')}</dl>`+
  (pve(r).cards.some(q=>q.flavor)?subHead('卡牌故事')+pve(r).cards.concat(pve(r).exalts).filter(q=>q.flavor).map(q=>`<details class="lore"><summary>${esc(titleOf(q))}</summary><p>${esc(q.flavor)}</p></details>`).join(''):'')
 }
-function pvpPanel(r){
- const row=r.type==='pvp_kit'?r:linked(r,'pvp_kit')[0],d=row.details;
- const actor=lookup(d.character_id);
- const cards=(d.traphase_cards||[]).map((c,i)=>{
-  const charge=c.cost==null?c.count>1?'× '+c.count:'–':String(c.cost);
-  const unit=c.cost_unit||(c.count>1?'张':'变牌');
-  return `<article class="traphase-card ${c.kind==='狂气爆发'?'exalt':''}">${cardFace(c,c.kind,'duel-'+i)}<div><h4>${esc(c.name_zh)}<small><b>${esc(charge)}</b> ${esc(unit)}</small></h4><p class="effect">${esc(c.effect).replace(/([+-]?\d+%?|\bX\b)/g,'<em>$1</em>')}</p></div></article>`
- }).join('');
- return subHead('相位对弈')+`<div class="traphase-hero">${d.portrait?`<img ${imageAttrs(d.portrait)} alt="">`:icon(subjectIcon(row),42)}<div><h4>${esc(actor.name)}</h4><span>${icon(subjectIcon(row),16)}${esc(d.traphase_role)}</span><span>${icon('heart',16)}生命值 ${num(d.traphase_hp)}</span></div></div><p class="reading">${esc(row.summary)}</p>`+subHead('对弈卡组')+`<div class="traphase-list">${cards}</div>`
-}
-
-
 const rankLabel=i=>i>3?'E3 + '+(i-3):'E'+i;
 function wheelPanel(r){
  const d=r.details,a=d.enhancement,l=a.levels[rank];
@@ -337,18 +329,22 @@ function encounterPanel(r){
   `<div class="encounter-links">${places.join('')}</div>`
 }
 function otherPanel(r){
- if(['posse','relic'].includes(r.type))return gearPanel(r);
+ if(isDuel(r.type))return pvpPanel(r);
+ if(['posse','relic'].includes(r.type))return gearPanel(r)+(r.type==='posse'?duelCounterpart(r):'');
  const d=r.details,links=r.related_ids.map(lookup).filter(Boolean);
  if(r.type==='covenant')return subHead('密契套装效果')+`<div class="set-grid">${d.sets.map(s=>`<article class="skill"><h4>${s.count} 件套</h4><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>${subHead('获取方式')}<p class="reading">${esc(d.availability)}</p>${recommendedFor(r)}`;
  if(r.type==='orison')return subHead('刻印效果')+`<div class="set-grid">${variantOrder(d.variants).map(s=>`<article class="skill" data-variant="${s.id}" ${focusVariant===s.id?'aria-current="true"':''}><header><img class="rune" alt="" ${imageAttrs(s.image)}><h4>${esc(s.tier)} · ${esc(r.name)}</h4></header><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>`;
  if(r.type==='enemy'&&d.map_encounters)return subHead('怪物档案')+`<dl class="datum-grid">${panel('阶层',d['阶层'])}${panel('类型',d['怪物类型'])}</dl>`+encounterPanel(r);
  const trans={opponent_type:'对手',match_format:'对局形式',rulesets:'规则',competition_form:'比赛形式',lineup_selection:'阵容选择',relic_type_en:'分类',variant_count:'变体数量',mode:'玩法',unlock:'解锁'};
  const facts=Object.entries(d).filter(([k,v])=>(trans[k]||/[\u4e00-\u9fa5]/.test(k))&&v&&typeof v!=='object');
- return (r.type==='pvp_kit'?pvpPanel(r):subHead(types[r.type])+
+ return (subHead(types[r.type])+
  `<div class="reading">${esc(r.summary||'')}${d.description_en?`<p>${esc(resolveEn(d.description_en,d.effect_args))}</p><small>初始效果</small>`:''}</div><dl class="datum-grid">${facts.map(([k,v])=>panel(trans[k]||k,v)).join('')}</dl>`)+
+ (r.id.startsWith('mode:traphase')?`<a class="duel-counterpart" href="#pvp">${icon('pvp',18)}查看相位对弈卡组${icon('right',15)}</a>`:'')+
  (links.length?subHead('关联档案')+`<div class="deck">${links.map(tiny).join('')}</div>`:'')
 }
 function dataForCopy(r){
+ if(isDuel(r.type))return duelCopy(r);
+ if(r.type==='character'&&currentTab==='pvp')return duelCopy(linked(r,'pvp_kit')[0]);
  if(['posse','relic'].includes(r.type))return gearCopy(r);
  if(r.type==='wheel'){const l=r.details.enhancement.levels[rank];return [r.name,r.rarity,r.realm,rankLabel(rank),r.details.main_stat+' +'+l.main_stat].join(' · ')+'\n'+l.effect+'\n'+r.sources[1].url}
  if(r.type==='character'){
@@ -369,8 +365,8 @@ function dataForCopy(r){
    return out.filter(Boolean).join('\n')
   }
   if(currentTab==='materials')return materialText(r);
-  if(['pvp','builds','stats','profile'].includes(currentTab)){
-   const url=currentTab==='pvp'?linked(r,'pvp_kit')[0]?.sources[0].url:currentTab==='builds'?r.details.builds?.[buildChoice]?.source_url:'';
+  if(['builds','stats','profile'].includes(currentTab)){
+   const url=currentTab==='builds'?r.details.builds?.[buildChoice]?.source_url:'';
    return displayName(r)+'\n'+$('#chapter').innerText+'\n'+(url||r.sources.find(s=>s.url.includes('skeydb.com'))?.url||r.sources[0].url)
   }
   for(const k of ['cards','exalts','derived_cards','talents','enlightens'])for(const q of p[k]){
@@ -455,8 +451,13 @@ function detailClick(el,event){
  if(d.relicVersion&&r.type==='relic'&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
   event.preventDefault();changeRelicVersion(el);return
  }
- if(d.face){facePreview(d.face,d.original==='true'||(d.original==null&&!!$('.face-large[aria-pressed=true]',modal)));return}
- if(d.term){const t=lookup(d.term);if(modal.open){const info=el.parentElement.querySelector('.term-note');if(info)info.remove();const tip=document.createElement('span');tip.className='term-note';tip.textContent=t.summary;el.parentElement.appendChild(tip);return}popup(t.name,`<p class="reading">${esc(t.summary)}</p>`);return}
+ if(d.face){
+  const original=d.original==null?!!$('.face-large[aria-pressed=true]',modal):d.original==='true';
+  const variation=d.variation??$('.face-variants [aria-pressed=true]',modal)?.dataset.variation??0;
+  facePreview(d.face,original,Number(variation));return
+ }
+ if(d.jump){jumpDuel(d.jump);return}
+ if(d.term){const t=lookup(d.term);if(t.type==='pvp_state'&&!modal.open){showDuelTerm(t);return}if(modal.open){const info=el.parentElement.querySelector('.term-note');if(info)info.remove();const tip=document.createElement('span');tip.className='term-note';tip.textContent=t.summary;el.parentElement.appendChild(tip);return}popup(t.name,`<p class="reading">${esc(t.summary)}</p>`);return}
  if(d.skill){skillDetail(d.skill);return}
  if(d.tab){
   switchTab(d.tab);
@@ -488,7 +489,7 @@ function detailClick(el,event){
   case 'motion':popup(r.name+' · 动作',r.animations.filter(a=>a.kind==='local').map(m=>`<h4>${esc(m.variant_label)}</h4>${/\.webm$|\.mp4$/i.test(m.path)?`<video controls loop muted src="${esc(m.path)}"></video>`:`<img ${imageAttrs(m.path)} alt="${esc(m.variant_label)}">`}`).join(''),'wide');break;
   case 'copy':copyText(dataForCopy(r));break;
   case 'copyBudget':copyText(materialText(r));break;
-  case 'export':if(r.type==='relic')saveJson(displayName(r),relicExport(r));else saveJson(r.name,r);break;
+  case 'export':if(currentTab==='pvp'){const kit=linked(r,'pvp_kit')[0];saveJson(kit.name,kit)}else if(r.type==='relic')saveJson(displayName(r),relicExport(r));else saveJson(r.name,r);break;
   case 'compare':comparePopup();break;
   case 'sources':showReferences(currentTab==='pvp'?linked(r,'pvp_kit')[0]:r);break;
  }
@@ -500,6 +501,7 @@ function playGameVideo(index){
  video.addEventListener('error',()=>{if(video.parentElement)video.parentElement.innerHTML='<p class="reading">这段演出暂时无法播放。</p>'})
 }
 function detailInput(el){
+ if(el.dataset.scaling){duelInput(el);return}
  if(el.id==='gear-level'){updateGear(Number(el.value));return}
  if(el.id==='refine'){rank=Number(el.value);
   const l=active.details.enhancement.levels[rank];

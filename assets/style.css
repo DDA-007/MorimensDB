@@ -30,7 +30,7 @@ img{display:block;max-width:100%}
 .brand{display:flex;gap:12px;width:max-content;align-items:center;font:650 23px/1.2 var(--serif);letter-spacing:.14em;color:#f4e7cc}
 .brand small{display:block;font:11px/1 var(--latin);letter-spacing:.36em;color:var(--gold);margin-top:7px;padding-left:1px}
 #nav,.utilities,.utilities a,#nav a{display:flex;align-items:center}
-#nav{align-self:stretch;gap:clamp(24px,3vw,60px)}
+#nav{align-self:stretch;gap:clamp(16px,2.3vw,48px)}
 #nav a{position:relative;gap:9px;height:100%;font-size:16px;letter-spacing:.07em;color:#c0c7c5;white-space:nowrap;padding-inline:6px}
 #nav a .ic{opacity:.92}
 #nav a:hover,#nav a[aria-current],.utilities a[aria-current]{color:var(--bright)}
@@ -144,6 +144,10 @@ textarea{width:100%;min-height:250px;background:#070d12}
  .row-card>a{grid-template-columns:58px 1fr 1fr 1.3fr;gap:14px;padding-right:40px}.row-card .star{right:6px}.row-card a>.ic{display:none}.row-card p,.row-stats{margin-right:0}.row-art,.row-art img{height:56px;width:56px}
  .row-title h3{font-size:17px}.row-label{font-size:13px}.row-stats{gap:14px;justify-content:flex-end}.results.book.grid{grid-template-columns:1fr 1fr}
 }
+@media(min-width:851px) and (max-width:970px){
+ #nav{gap:10px}#nav a{padding-inline:3px;gap:5px;font-size:14px}
+ .utilities a span,.utilities i{display:none}
+}
 @media(max-width:850px){
  .mast{height:auto;display:flex;justify-content:space-between;flex-wrap:wrap;padding-top:12px}
  #nav{order:3;width:100%;justify-content:space-between;height:52px;gap:0;margin-top:6px}
@@ -175,6 +179,12 @@ textarea{width:100%;min-height:250px;background:#070d12}
  footer{gap:8px}footer small,footer button{font-size:12px}#toast{white-space:nowrap}
  .dialog-body{padding:18px}dialog header{padding:14px 18px}
 }
+@media(max-width:565px){
+ #nav a{gap:4px;padding:0 2px}
+ #nav a .ic{display:none}
+ #nav a[aria-current]::before{inset-inline:-2px}
+}
+@media(max-width:355px){#nav a{font-size:13px;padding-inline:0}}
 @media(max-width:390px){.choice .ic:first-child{display:none}.choice{padding:0 6px}.tools{gap:4px}.facet .ic{display:none}.facet{padding:0 3px}.facet:first-child{padding:0 6px}.desc i{margin:0 1px}#nav a .ic{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important;animation:none!important}}
 

@@ -5,8 +5,16 @@ from atlas_maps import STAGE_FIELDS
 
 TYPES = {
     "角色": "character", "唤醒体": "character", "命轮": "wheel", "技能": "skill", "卡牌": "skill",
-    "地图": "stage", "关卡": "stage", "术语": "glossary", "玩法": "mode", "相位对弈": "pvp_kit",
+    "地图": "stage", "关卡": "stage", "术语": "glossary", "玩法": "mode",
+    "资料库": "book", "全部资料": "book", "相位对弈": "pvp",
+    "对弈卡组": "pvp_kit", "对弈命轮": "pvp_wheel", "对弈钥令": "pvp_posse",
+    "对弈卡牌": "pvp_card", "对弈词条": "pvp_state",
     "怪物": "enemy", "造物": "relic", "钥令": "posse", "密契":"covenant", "刻印":"orison", "公共卡":"card",
+}
+# Match the website's two archive screens. The separate card index is for individual skill lookup.
+ARCHIVES = {
+    "book": ("relic", "posse", "covenant", "orison", "enemy", "mode", "glossary"),
+    "pvp": ("pvp_kit", "pvp_wheel", "pvp_posse", "pvp_state"),
 }
 SKILL_SECTIONS = ("cards", "exalts", "derived_cards", "talents", "enlightens")
 SECTIONS = ("stats", *SKILL_SECTIONS, "skills", "materials", "pvp", "animation", "profile", "forms",
@@ -37,7 +45,7 @@ def search_tuple(summary, aliases, parts):
             json.dumps(mini, ensure_ascii=False, separators=(",", ":")))
 
 
-def projections(cat, skills, atlas):
+def projections(cat, skills, atlas, pvp_cards):
     records = {row["id"]: row for row in cat["records"]}
     for r in records.values():
         d = r["details"]
@@ -51,10 +59,19 @@ def projections(cat, skills, atlas):
             parts.extend(vals if isinstance(vals, list) else [vals])
         parts.extend([r.get("summary"), r.get("mode_note")])
         parts.extend(d.get("map_encounters", {}).get("descriptions", []))
-        parts.extend(records[key]["name"] for key in r["related_ids"]
-                     if key in records and key.startswith(("character:", "relic:", "posse:")))
-        for card in d.get("traphase_cards", d.get("card_cost_examples", [])):
-            parts.extend([card.get("name_en"),card.get("name_zh"),card.get("effect")])
+        for key in r["related_ids"]:
+            if key in records and key.startswith(("character:", "relic:", "posse:", "wheel:")):
+                parts.extend([records[key]["name"], *records[key]["aliases"]])
+        if r["type"].startswith("pvp_"):
+            parts.append("相位对弈")
+            mini.update(category=d.get("topic"), hp=d.get("traphase_hp"), character_id=d.get("character_id"),
+                        parent_id=d.get("parent_id"))
+            if r["type"] in ("pvp_wheel", "pvp_posse"):
+                card = d["traphase_cards"][0]
+                mini.update(cost=card["cost"], cost_unit=card["cost_unit"], cost_mode=card["cost_mode"])
+        for card in [*d.get("traphase_cards", d.get("card_cost_examples", [])), *d.get("traphase_derived", [])]:
+            parts.extend([card.get("skill_id"), card.get("name_en"), card.get("name_zh"), card.get("effect"),
+                          *card.get("aliases", []), *(t["label"] for t in card.get("keywords", []))])
         parts.extend([d.get("traphase_role_en"), d.get("realm_label")])
         if r["type"] == "character":
             player = d.get("sprite_viewer", {})
@@ -64,7 +81,7 @@ def projections(cat, skills, atlas):
             profile = d.get("pve_profile", {})
             for section in SKILL_SECTIONS:
                 for q in profile.get(section, []):
-                    parts.extend([q["name_zh"], q.get("name_en"), q["description"], q.get("description_en")])
+                    parts.extend([q["name_zh"], q.get("name_en"), *q.get("aliases", []), q["description"], q.get("description_en")])
                     parts.extend(k.get("label") for k in q.get("keywords", []))
                     parts.extend(q["effects"][:1])
             for alt in d.get("forms", {}).get("alternatives", []):
@@ -77,7 +94,7 @@ def projections(cat, skills, atlas):
         for build in d.get("builds", []):
             parts.extend([build["name"], *build["main_stats"]])
             for item in build["covenants"] + [i for g in build["wheels"] for i in g["ids"]]:
-                parts.append(records[item]["name"])
+                parts.extend([records[item]["name"], *records[item]["aliases"]])
         for usage in d.get("recommended_for", []):
             parts.append(records[usage["character_id"]]["name"])
         for variant in d.get("variants", []):
@@ -97,10 +114,25 @@ def projections(cat, skills, atlas):
                     cost=q.get("cost"), cost_unit=q.get("cost_unit"), form=q.get("form"),
                     levels=len(q["effects"]), first_effect=q["effects"][0], source_url=q.get("source_url"),
                     card_image=q.get("card_image"),card_image_kind=q.get("card_image_kind"))
-        yield search_tuple(mini, [q.get("name_en")], [
+        yield search_tuple(mini, [q.get("name_en"), *q.get("aliases", [])], [
             r["name"], *r["aliases"], *r["details"].get("pinyin", []), q.get("slot_label"), q.get("form"),
             q.get("slot"), q.get("description_en"), q.get("description"), *q["effects"],
             *(k["label"] for k in q.get("keywords", []))
+        ])
+    for q in pvp_cards:
+        owners = [records[key] for key in q["owner_ids"]]
+        owner = next((r for r in owners if r["type"] == "pvp_kit"), owners[0])
+        mini = {key: q[key] for key in ("id", "type", "mode_scope", "name", "skill_id", "slot", "cost",
+                                        "cost_unit", "cost_mode", "count", "effect", "owner_ids", "page",
+                                        "card_image", "source_url")}
+        mini.update(category=q["kind"], role=owner["role"], realm=owner["realm"], rarity=owner["rarity"],
+                    owner_name=owner["name"], character_id=owner["details"].get("character_id"))
+        aliases = [q.get("name_en"), *q.get("aliases", [])]
+        yield search_tuple(mini, aliases, [
+            "相位对弈", q["skill_id"], q["effect"], q["kind"], q["cost_mode"], q["slot"],
+            f"{q['cost']}费" if q["cost_unit"] == "算力" else None,
+            *(k["name"] for k in q["keywords"]), *(k["name"] for k in q["linked_cards"]),
+            *(v for r in owners for v in [r["name"], *r["aliases"], *r["details"].get("pinyin", [])])
         ])
     for s in atlas["stages"]:
         names = list(dict.fromkeys(atlas["enemies"][str(i)]["name"] for i in s["enemy_ids"]))
@@ -124,10 +156,10 @@ def projections(cat, skills, atlas):
         ])
 
 
-def create_search_index(con, cat, skills, atlas):
+def create_search_index(con, cat, skills, atlas, pvp_cards):
     con.execute("""CREATE TABLE search_index(
       id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, realm TEXT, role TEXT,
       rarity TEXT, mode_scope TEXT, category TEXT, folded_name TEXT, aliases TEXT, content TEXT, summary_json TEXT
     )""")
-    con.executemany("INSERT INTO search_index VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", projections(cat, skills, atlas))
+    con.executemany("INSERT INTO search_index VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", projections(cat, skills, atlas, pvp_cards))
     con.execute("CREATE INDEX search_type ON search_index(type,category)")

@@ -11,18 +11,18 @@ from urllib.parse import urlencode
 from atlas_maps import STAGE_FIELDS
 from equipment import read_effect
 
-from lookup_index import MODES, SECTIONS, SKILL_SECTIONS, TYPES, fold, source_url
+from lookup_index import ARCHIVES, MODES, SECTIONS, SKILL_SECTIONS, TYPES, fold, source_url
 
 DB = Path(__file__).resolve().parent / "data" / "morimens.sqlite3"
 STEPS = (10, 20, 30, 40, 50, 60)
-TABLE = {"skill": "skills", "stage": "stages"}
+TABLE = {"skill": "skills", "stage": "stages", "pvp_card": "pvp_cards"}
 
 
 def connect(path=DB):
     if not path.is_file():
         raise ValueError("缺少本地数据库，运行 python build.py 生成。")
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    if con.execute("pragma user_version").fetchone()[0] != 2:
+    if con.execute("pragma user_version").fetchone()[0] != 3:
         con.close()
         raise ValueError("数据库结构需要更新，请运行 python build.py。")
     con.execute("PRAGMA query_only=ON")
@@ -32,20 +32,32 @@ def connect(path=DB):
 def stats(con):
     meta = {k: json.loads(v) for k, v in con.execute("SELECT key,value_json FROM metadata")}
     meta["counts"] = dict(con.execute("SELECT type,COUNT(*) FROM records GROUP BY type"))
+    meta["archives"] = {
+        key: sum(meta["counts"].get(t, 0) for t in kinds) for key, kinds in ARCHIVES.items()
+    }
     meta["mode_counts"] = dict(con.execute("SELECT mode_scope,COUNT(*) FROM records GROUP BY mode_scope"))
     meta["records"] = sum(meta["counts"].values())
     meta["skills"] = dict(con.execute("SELECT section,COUNT(*) FROM skills GROUP BY section"))
+    meta["pvp_cards"] = dict(con.execute("SELECT kind, COUNT(*) FROM pvp_cards GROUP BY kind"))
     meta["wheel_levels"] = con.execute("SELECT COUNT(*) FROM wheel_levels").fetchone()[0]
     return meta
 
 
 def search(con, query="", *, limit=20, offset=0, **filters):
     params, where = [], []
-    for key in ("type", "role", "rarity", "category", "mode_scope"):
-        val = filters.get(key)
-        if val:
+    kind = filters.get("type")
+    if kind:
+        kind = TYPES.get(kind, kind)
+        kinds = ARCHIVES.get(kind, (kind,))
+        where.append("type IN (" + ",".join("?" for _ in kinds) + ")")
+        params.extend(kinds)
+    for key in ("role", "rarity", "category", "mode_scope"):
+        if filters.get(key):
             where.append(key + "=?")
-            params.append(TYPES.get(val, val) if key == "type" else val)
+            params.append(filters[key])
+    if filters.get("cost") is not None:
+        where.append("CAST(json_extract(summary_json,'$.cost') AS TEXT)=?")
+        params.append(str(filters["cost"]).upper())
     if filters.get("realm"):
         where.append("(realm=? OR substr(realm,instr(realm,'·')+1)=?)")
         params.extend([filters["realm"]] * 2)
@@ -104,7 +116,7 @@ def record(con, key):
 def skill_summary(skill, level=None):
     doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
                                  "keywords", "max_level", "wording", "card_image", "card_image_kind",
-                                 "card_image_source") if skill.get(k) is not None}
+                                 "card_image_source", "card_image_variants", "aliases") if skill.get(k) is not None}
     effects = skill["effects"]
     if level is None:
         doc["effects"] = effects
@@ -235,10 +247,25 @@ def section_data(con, row, section, level=None):
     details = row.get("details", {})
     p = details.get("pve_profile", {})
     if section == "pvp":
-        kits = [row] if row["type"] == "pvp_kit" else [
-            record(con, key) for key in row.get("related_ids", []) if key.startswith("pvp_kit:")
-        ]
-        return kits or None
+        if row["type"].startswith("pvp_"):
+            return [row]
+        return [record(con, key) for key in row.get("related_ids", [])
+                if key.startswith(("pvp_kit:", "pvp_wheel:", "pvp_posse:"))] or None
+    if row["type"] == "pvp_card" and section == "effect":
+        return row
+    if row["type"] == "pvp_state":
+        if section == "effect":
+            return details["effect"]
+        if section in ("cards", "related"):
+            ids = dict.fromkeys(i for values in details.get("references", {}).values() for i in values)
+            return [brief(con, f"pvp_card:{i}") for i in ids]
+    if "traphase_cards" in details:
+        if section in ("cards", "derived_cards"):
+            return details.get("traphase_cards" if section == "cards" else "traphase_derived", [])
+        if section == "effect" and row["type"] in ("pvp_wheel", "pvp_posse"):
+            return details["traphase_cards"][0]
+        if section == "skills":
+            return {k: details.get(k, []) for k in ("traphase_cards", "traphase_derived")}
     if section == "animation":
         if row["type"] != "character":
             return None
@@ -347,6 +374,8 @@ def get(con, key, section=None, level=None):
     result = dict(id=key, type=row["type"], name=row["name"], section=section,
                   mode_scope=row.get("mode_scope", "unknown"), source_url=source_url(row),
                   data=section_data(con, row, section, level))
+    if section == "pvp" and result["data"]:
+        result.update(mode_scope="pvp", source_url=source_url(result["data"][0]))
     if section == "animation" and result["data"]:
         if viewer := result["data"]["viewer"]:
             result["source_url"] = viewer["source_url"]
@@ -399,7 +428,7 @@ def main(argv=None):
     mutually.add_argument("--id", help="完整 ID，如 character:awakener-0063 或 stage:153550")
     mutually.add_argument("--stats", action="store_true", help="数据范围及数量")
     parser.add_argument("query", nargs="?", help="关键词，可用空格分隔")
-    for field in ("type", "realm", "rarity", "role", "category", "chapter"):
+    for field in ("type", "realm", "rarity", "role", "category", "chapter", "cost"):
         parser.add_argument("--"+field, help=f"按 {field} 筛选")
     parser.add_argument("--mode-scope", "--mode", choices=MODES)
     parser.add_argument("--difficulty", help="难度或危险等级，如 困难、SSS、癫狂、12")
@@ -429,7 +458,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if (args.limit is not None and not 1 <= args.limit <= 250) or args.offset < 0:
         parser.error("limit 应在 1 至 250 之间，offset 不能为负数。")
-    filters = {k: getattr(args, k) for k in ("type", "realm", "rarity", "role", "mode_scope", "category", "enemy",
+    filters = {k: getattr(args, k) for k in ("type", "realm", "rarity", "role", "mode_scope", "category", "enemy", "cost",
                                             "chapter", *STAGE_FIELDS)}
     if (args.id or args.stats) and (args.query or any(v is not None for v in filters.values())):
         parser.error("--id 或 --stats 不能同时用于关键字搜索。")
@@ -459,7 +488,7 @@ def main(argv=None):
                     total, rows = search(con, args.query or "", limit=args.limit or 20, offset=args.offset, **filters)
                 if (args.id and not args.brief) or args.full or args.section or args.level is not None:
                     rows = [get(con, r["id"], args.section, args.level) for r in rows]
-                result = dict(schema_version=2, matched=total, shown=len(rows), offset=args.offset, records=rows)
+                result = dict(schema_version=3, matched=total, shown=len(rows), offset=args.offset, records=rows)
     except (ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
     if hasattr(sys.stdout, "reconfigure"):

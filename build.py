@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from atlas_maps import attach_encounters, build_atlas, stage_document
 from equipment import browser_values
 from lookup_index import create_search_index
+from traphase import card_index
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -165,8 +166,8 @@ def validate_reader_links(cat):
     for row in cat["records"]:
         d, key = row["details"], row["id"]
         p = d.get("pve_profile", {})
-        for section in ("cards", "exalts", "derived_cards", "enlightens", "traphase_cards"):
-            cards = (d if section == "traphase_cards" else p).get(section, [])
+        for section in ("cards", "exalts", "derived_cards", "enlightens", "traphase_cards", "traphase_derived"):
+            cards = (d if section.startswith("traphase_") else p).get(section, [])
             for q in cards:
                 path = q.get("card_image")
                 if not path and not d.get("card_image") and not q.get("card_image_kind"):
@@ -175,6 +176,15 @@ def validate_reader_links(cat):
                     continue
                 if not isinstance(path, str) or not IMAGE_RE.fullmatch(path) or ".." in path:
                     raise ValueError(f"{key}: invalid {section} card image")
+                variants = q.get("card_image_variants", [])
+                if variants:
+                    if variants[0].get("path") != path:
+                        raise ValueError(f"{key}: first card variant must be the default")
+                    for variant in variants:
+                        uri = variant.get("path")
+                        if (not variant.get("label") or not isinstance(uri, str)
+                                or not IMAGE_RE.fullmatch(uri) or ".." in uri):
+                            raise ValueError(f"{key}: invalid card image variant")
                 if q.get("card_image_kind") not in ("awakener", "shared", "dedicated"):
                     raise ValueError(f"{key}: unknown card image kind")
                 if q.get("card_image_source") and not checked_url(q["card_image_source"]):
@@ -240,12 +250,12 @@ def iter_skills(cat):
                                source_url=q.get("source_url",ref), position=pos)
 
 
-def save_sqlite(path, cat, atlas, skills):
+def save_sqlite(path, cat, atlas, skills, pvp_cards):
     con = sqlite3.connect(path)
     try:
         con.executescript("""
         PRAGMA foreign_keys=ON;
-        PRAGMA user_version=2;
+        PRAGMA user_version=3;
         CREATE TABLE metadata(key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
         CREATE TABLE records(
           id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
@@ -279,6 +289,16 @@ def save_sqlite(path, cat, atlas, skills):
         );
         CREATE INDEX skill_owner ON skills(character_id,section,position);
         CREATE INDEX skill_name ON skills(name);
+        CREATE TABLE pvp_cards(
+          id TEXT PRIMARY KEY NOT NULL, skill_id INTEGER UNIQUE NOT NULL, kind TEXT NOT NULL,
+          name TEXT NOT NULL, cost, cost_unit TEXT, count INTEGER, effect TEXT NOT NULL,
+          card_image TEXT NOT NULL, record_json TEXT NOT NULL
+        );
+        CREATE INDEX pvp_card_name ON pvp_cards(name);
+        CREATE VIEW pvp_card_owners AS
+          SELECT p.id AS card_id, p.skill_id, link.value AS record_id, p.name,
+                 json_extract(p.record_json,'$.slot') AS slot
+          FROM pvp_cards p, json_each(p.record_json,'$.owner_ids') link;
         CREATE VIEW card_faces AS
           SELECT character_id, id AS card_id, section, position, name,
                  json_extract(record_json,'$.card_image') AS image,
@@ -373,6 +393,9 @@ def save_sqlite(path, cat, atlas, skills):
                 (q["id"], q["character_id"], q["section"], q["name_zh"], q.get("name_en"),
                  q["position"], q.get("cost"), q.get("cost_unit"), dumps(q["effects"]), dumps(q))
                 for q in skills))
+            con.executemany("INSERT INTO pvp_cards VALUES (?,?,?,?,?,?,?,?,?,?)", (
+                (q["id"], q["skill_id"], q["kind"], q["name"], q["cost"], q["cost_unit"],
+                 q["count"], q["effect"], q["card_image"], dumps(q)) for q in pvp_cards))
             con.execute("INSERT INTO metadata VALUES (?,?)", ("maps", dumps(atlas["meta"])))
             con.executemany("INSERT INTO layouts VALUES (?,?,?)", (
                 (int(key), dumps(v["cells"]), dumps(v["walls"])) for key, v in atlas["layouts"].items()))
@@ -387,7 +410,7 @@ def save_sqlite(path, cat, atlas, skills):
                     con.executemany("INSERT INTO stage_layouts VALUES (?,?)", (
                         (doc["id"], mid) for mid in dict.fromkeys(stage.get("layouts", []))))
                     out.write(body + "\n")
-            create_search_index(con, cat, skills, atlas)
+            create_search_index(con, cat, skills, atlas, pvp_cards)
         if con.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise RuntimeError("SQLite integrity_check failed")
         if con.execute("PRAGMA foreign_key_check").fetchone():
@@ -413,6 +436,9 @@ def build(source=DATA/"catalog.json", output=DATA):
         atlas = build_atlas(catalog=cat)
         attach_encounters(cat, atlas)
     skills = list(iter_skills(cat))
+    pvp_cards = card_index(cat)
+    if bundled and source == DATA / "catalog.json":
+        check_card_art(cat, skills, pvp_cards)
     output.mkdir(parents=True, exist_ok=True)
     ids = {row["id"] for row in cat["records"]}
     unresolved = sorted({related for row in cat["records"] for related in row["related_ids"] if related not in ids})
@@ -431,17 +457,36 @@ def build(source=DATA/"catalog.json", output=DATA):
         with (tmp/"records.jsonl").open("w", encoding="utf-8", newline="\n") as out:
             for row in cat["records"]:
                 out.write(dumps(row)+"\n")
-        save_sqlite(tmp/"morimens.sqlite3", cat, atlas, skills)
+        with (tmp/"pvp_cards.jsonl").open("w", encoding="utf-8", newline="\n") as out:
+            for card in pvp_cards:
+                out.write(dumps(card) + "\n")
+        save_sqlite(tmp/"morimens.sqlite3", cat, atlas, skills, pvp_cards)
         if bundled:
             (tmp/"catalog.json").replace(output/"catalog.json")
         for name in ("morimens.sqlite3", "records.jsonl", "catalog.js", "maps.js", "maps.json",
-                     "skills.jsonl", "stages.jsonl"):
+                     "skills.jsonl", "pvp_cards.jsonl", "stages.jsonl"):
             (tmp/name).replace(output/name)
     return {"records": len(cat["records"]), "counts": dict(Counter(x["type"] for x in cat["records"])),
             "mode_counts": dict(Counter(x.get("mode_scope","unknown") for x in cat["records"])),
-            "skills": len(skills), "stages": len(atlas["stages"]), "layouts": len(atlas["layouts"]),
+            "skills": len(skills), "pvp_cards": len(pvp_cards), "stages": len(atlas["stages"]), "layouts": len(atlas["layouts"]),
             "node_positions": atlas["meta"]["node_positions"],
             "unresolved_related_ids": unresolved}
+
+
+def check_card_art(catalog, skills, pvp_cards):
+    """Verify card paths for both direct files and lazy artwork groups before release."""
+    from content_reader import read_image
+    keys = {q["card_image"] for q in skills if q.get("card_image")}
+    keys.update(v["path"] for q in skills for v in q.get("card_image_variants", ()))
+    keys.update(q["card_image"] for q in pvp_cards)
+    for row in catalog["records"]:
+        if row["type"].startswith("pvp_"):
+            d = row["details"]
+            keys.update(d[k] for k in ("position_icon", "icon") if d.get(k))
+    for key in keys:
+        data = read_image(key)
+        if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            raise ValueError(f"Invalid local artwork: {key}")
 
 
 def refresh_assets():

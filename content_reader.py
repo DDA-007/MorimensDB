@@ -1,4 +1,5 @@
 """Load the website's JSON fragments without running any JavaScript."""
+import base64
 import json
 from pathlib import Path
 import re
@@ -28,6 +29,29 @@ def load_parts(root=ROOT):
     if len(atlas["stages"]) != atlas["meta"]["total"]:
         raise ValueError("Some map files are missing")
     return catalog, atlas
+
+
+def read_image(key, root=ROOT):
+    """Read a local card face or a lazily bundled icon by its catalog path."""
+    if not re.fullmatch(r"assets/images/(?:[\w-]+/)*[\w-]+\.webp", key):
+        raise ValueError("Expected a local WebP catalog path")
+    file = root / key
+    if file.is_file():
+        return file.read_bytes()
+
+    def fragment(file, kind):
+        match = PART.fullmatch(file.read_text("utf-8-sig"))
+        if not match or match[1] != kind:
+            raise ValueError(f"Invalid {kind} fragment")
+        return json.loads(match[2])
+
+    group = fragment(root / "content/icon-index.js", "art_index").get(key)
+    if not group or not re.fullmatch(r"content/icons/[\w-]+\.js", group):
+        raise FileNotFoundError(key)
+    image = base64.b64decode(fragment(root / group, "icons")[key], validate=True)
+    if image[:4] != b"RIFF" or image[8:12] != b"WEBP":
+        raise ValueError("Expected a WebP image")
+    return image
 
 
 def materialize(root=ROOT):

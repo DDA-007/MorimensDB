@@ -365,6 +365,8 @@ body.watching{overflow:hidden}
  background:linear-gradient(transparent,#09101ac9 55%,#090f18f2);padding:28% 2px 10%;text-align:center}
 .face-caption{font:600 13px/1.4 var(--serif);color:color-mix(in srgb,var(--foil-ink) 48%,white);letter-spacing:.04em;text-shadow:0 1px 4px black}
 .face-caption:before,.face-inscription:before{content:"";width:64%;height:1px;margin-bottom:7px;background:linear-gradient(90deg,transparent,var(--foil-ink) 45%,var(--foil-ink) 55%,transparent)}
+.face-count{position:absolute;top:5px;left:4px;font:12px/1.5 var(--sans);padding:0 4px;color:#ffeacd;background:#081018df;border-radius:3px}
+.face-variants{margin-bottom:13px}
 .face-zoom{position:absolute;top:4px;right:4px;width:23px;height:23px;display:grid;place-items:center;color:#fff4d9;background:#081018c7;border-radius:50%;opacity:0;transition:opacity .2s}
 .card-face:hover .face-zoom,.card-face:focus-visible .face-zoom{opacity:1}
 .skill-intro{display:flex;gap:20px;align-items:center}

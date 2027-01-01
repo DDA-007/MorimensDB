@@ -29,9 +29,10 @@ CAP = dict(number(10, 60), enum=list(query.STEPS))
 TOOLS = [
     tool("morimens_catalog", "查看本地快照日期、来源、限制、条目数量和地图覆盖情况。", schema({})),
     tool("morimens_search", "搜索中英文名、拼音、别名、卡名、技能效果、关卡节点或怪物。空格分词。"
-         "类型有 character、wheel、skill、stage、relic、posse、covenant、orison、enemy、glossary、card、mode、pvp_kit。"
+         "book 汇总资料库七类档案，pvp 汇总相位对弈四类档案。单独检索可用 character、wheel、skill、stage、relic、posse、covenant、orison、enemy、glossary、card、mode、pvp_kit、pvp_card、pvp_wheel、pvp_posse、pvp_state。"
          "category 可选关卡分类（如主线、融灾）、造物套装名（如凋亡、处决）或技能分组（如 cards、talents）。返回摘要和 ID。", schema({
-             "query": S, "type": S, "realm": S, "mode": {"type": "string", "enum": list(MODES)},
+             "query": S, "type": S, "realm": S, "cost": {**S, "description":"费用字符串，如 0、2、X。对弈卡牌可配合 category 筛选技能或命轮。"},
+             "mode": {"type": "string", "enum": list(MODES)},
              "chapter": S, "chapter_number": number(0, 99),
              "difficulty": {**S, "description":"难度或危险等级，如 困难、SSS、癫狂、12，数字请传字符串。"},
              "stage_number":number(1, 999), "period":number(1, 999), "wave":number(1, 5),
@@ -43,7 +44,7 @@ TOOLS = [
          })),
     tool("morimens_get", "按搜索返回的 ID 读取原始记录或指定部分。角色优先用 section，skills 含指令卡、"
          "狂气爆发和衍生卡，card_image 为牌面路径。造物 sets 返回套装成员、3 件和 6 件效果，variants 含强化关联。技能 level 为 1 至 6，天赋按各自上限，属性快照支持 1 和 10 至 90 的整十等级。"
-         "命轮 effect 的 level 为 0 至 15（E0 至 E3+12）。造物、钥令、角色维度影像 dimensional_image 与融灾初始造物 initial_relics 使用守密人等级 1 至 100。角色 builds 为社区配装，pvp 为对弈卡组。关卡 node_list 含具名节点及初始造物，layouts、nodes、battles 为原始关联。", schema({
+         "命轮 effect 的 level 为 0 至 15（E0 至 E3+12）。造物、钥令、角色维度影像 dimensional_image 与融灾初始造物 initial_relics 使用守密人等级 1 至 100。角色 builds 为社区配装。角色、命轮和钥令用 pvp 查看相位对弈效果。pvp_card 为单张对弈卡，pvp_state 可用 cards 反查相关卡牌。关卡 node_list 含具名节点及初始造物，layouts、nodes、battles 为原始关联。", schema({
              "id": S, "section": {"type":"string","enum":list(SECTIONS)}, "level": number(0, 100)
          }, ("id",))),
     tool("morimens_stage_nodes", "按关卡 ID 读取中文节点、候选事件、战斗与敌人站位。先用 morimens_search 查 stage。"
@@ -136,7 +137,7 @@ def process(request):
         requested = params.get("protocolVersion")
         protocol = requested if requested in VERSIONS else VERSIONS[0]
         result = {"protocolVersion": protocol, "capabilities":{"tools":{}},
-                  "serverInfo":{"name":"morimens-local","version":"2.0.0"},
+                  "serverInfo":{"name":"morimens-local","version":"3.0.0"},
                   "instructions":TIP}
     elif method == "ping":
         result = {}

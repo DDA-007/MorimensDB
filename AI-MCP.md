@@ -91,14 +91,15 @@ python query.py --id relic:relic-0164 --section sets --level 70
 python query.py --id stage:153490 --section initial_relics --level 70
 ```
 
-- 指令卡、狂气爆发、衍生卡和对弈卡牌的 `card_image` 是图鉴根目录下的相对路径。`card_image_kind` 为 `awakener` 时使用通用角色卡图，`dedicated` 表示已核对的专属图，`shared` 表示未能单独核对的衍生条目沿用角色卡图。查询卡牌时保留卡名、类别、费用与效果，不要通过相同图片合并卡牌。
+- 指令卡、狂气爆发、衍生卡和对弈卡牌的 `card_image` 是相对于图鉴根目录的逻辑路径。`card_image_kind` 为 `awakener` 时使用通用角色卡图，`dedicated` 表示已核对的专属图，`shared` 表示未能单独核对的衍生条目沿用角色卡图。查询卡牌时保留卡名、类别、费用与效果，不要通过相同图片合并卡牌。
+- 用 `from content_reader import read_image` 后调用 `read_image(card["card_image"])`，可统一获取独立文件和分组存储的 WebP 图像字节。「24」的四张双形态指令卡在 `card_image_variants` 中给出人格名 `label` 和路径 `path`。
 - 造物的 `variants[].group_zh` 表示所属类型。按具体变体的 `set_id` 关联 `details.sets`，按 `set_points` 累积件数，阈值见 `bonuses[].pieces`。同一造物在忘却篇和星辰篇可有不同分类。仅在变体有对应 `set_id` 时应用套装效果。`upgrade_to` 与 `upgraded_from` 为同一档案里的关联变体编号。
 - 搜索「融灾禁区」返回 104 份造物档案。按 `variants[].acquisition_modes` 匹配具体获取途径时得到 114 个版本。`initial_stage_count` 记录该版本在融灾关卡中作为初始造物出现的关卡数。空的获取途径数组表示来源待确认。
 - 重现网页筛选时，在同一个版本内判断篇章 `category_zh`、品质 `tier_zh`、类型 `group_zh` 和获取途径。同一条件内取并集，条件之间取交集。筛选后按 `relic_id` 去重，再计数和分页。图鉴中的 338 件造物含 638 个版本。不同造物可能共用图片。
 - 网页导出的造物 JSON 在完整档案外附带 `selection`。读取当前版本时优先使用其中的 `variant_id`、`name`、`account_level`、`effect`、`set_bonuses` 和 `page`。`details.variants` 保留全部版本。下方的 `relic_variants` 视图使用相同的 `variant_id`，可与关卡初始造物关联。
 - `--section sets` 返回当前守密人等级下的 3 件与 6 件效果、同套造物和变体链接。处决套装在 70 级时每回合分别提供 30 和 90 点力量。第 76 期第一禁区的癫狂关卡包含「失声唱机+」，其 `set_bonuses` 属于凋亡套装。
 
-## 初始造物、角色影像与对弈
+## 初始造物与角色影像
 
 ```powershell
 python query.py --id stage:153394 --section initial_relics --level 50
@@ -107,14 +108,34 @@ python query.py "古怪钩爪" --type stage --period 76 --difficulty SSS
 python query.py --id character:awakener-0063 --section dimensional_image
 python query.py --id character:awakener-0063 --section animation
 python query.py --id character:awakener-0060 --section animation
-python query.py "迷宫陷阱" --type pvp_kit
-python query.py --id pvp_kit:agrippa --section pvp
 ```
 
 - `initial_relics` 给出本关实际的造物编号、条目 ID、变体 ID、名称、品质和效果。相同波次的不同难度可能有不同造物。关卡节点查询也会携带这组数据，默认守密人等级为 100。
 - `dimensional_image` 是当前唤醒体的专属造物。角色的 `details.dimensional_image_id` 可直接关联造物记录。
 - `animation` 中的 `viewer.actions` 是角色动作名，额外外观或形态见 `viewer.alternate.actions`。`viewer.archive` 指向当前角色的静态动作分片。`local_videos` 的 `src` 是相对图鉴根目录的 MP4 路径，`label` 是演出名称。同一视频可以关联不同角色。
-- `pvp` 返回相位对弈记录。每条的 `details.traphase_cards` 含中文牌名、源名称、费用、费用单位、张数和效果。数值中的 X 沿用来源的变量，算力费用为 X 时以消耗量为准。请勿用常规战斗数值代替。
+
+## 资料库与相位对弈
+
+[全部资料](https://dda-007.github.io/MorimensDB/#all)对应 `--type book` 或 `--type 全部资料`，包含 590 个不同的条目 ID。造物和刻印在条目内保留各版本。[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)对应 `--type pvp` 或 `--type 相位对弈`，包含 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。`--mode pvp` 按适用模式检索，还会命中单张卡牌索引和玩法介绍。
+
+```powershell
+python query.py --type book --limit 5
+python query.py --type pvp --limit 5
+python query.py "迷宫陷阱" --type pvp_kit
+python query.py --type pvp_wheel --cost 0
+python query.py --type pvp_card --cost X
+python query.py --id pvp_card:145975
+python query.py --id pvp_state:146154 --section cards
+python query.py --id pvp_posse:45254 --section derived_cards
+python query.py --id pvp_kit:caraboo --section skills
+python query.py --id character:awakener-0060 --section pvp
+python query.py --id wheel:wheel-0003 --section pvp
+```
+
+- 对常规角色、命轮和钥令使用 `--section pvp` 查询对应的对弈档案。没有关联档案时返回 `null`。`pvp_kit` 的 `details.deck_skill_ids` 含两张打击和三张技能，`exalt_skill_id` 单列狂气爆发。`traphase_cards` 的 5 行按技能编号去重，张数由 `count` 给出。`traphase_derived` 单列衍生卡、抉择效果和爆发升级。
+- `pvp_card` 按游戏技能编号索引 526 条记录，含 300 个卡组技能、141 张命轮、54 张钥令及 31 条衍生和变化。`owner_ids` 记录全部来源，`keywords` 附词条定义，`linked_cards` 可继续查找关联技能，`page` 可定位到网页上的卡牌。`pvp_state` 用 `--section cards` 反查相关卡牌。
+- `cost` 为数字时同时读取 `cost_unit`。`null` 表示未标费，区别于实际的 0 费。`cost="X"` 时用 `scaling.base + scaling.per_point × X` 计算消耗算力对应的基础值。例如「告死魔弹」消耗 4 点算力，基础伤害为 48，破绽加成另计。
+- 资料按 2026-12-30 国际服快照整理。已校订的旧译名可用于搜索。不同模式请分别读取技能效果，不要套用常规等级和命轮强化数值。
 
 ## 本地 MCP 服务
 
@@ -135,7 +156,8 @@ python query.py --id pvp_kit:agrippa --section pvp
 | --- | --- |
 | `morimens_catalog` | `{}` |
 | `morimens_search` | `{"type":"stage","category":"融灾","period":76,"difficulty":"SSS","wave":2}` |
-| `morimens_get` | `{"id":"character:awakener-0063","section":"cards","level":6}` |
+| `morimens_search` | `{"type":"pvp_card","mode":"pvp","cost":"X"}` |
+| `morimens_get` | `{"id":"character:awakener-0063","section":"cards","level":6}` 或 `{"id":"pvp_state:146154","section":"cards"}` |
 | `morimens_stage_nodes` | `{"id":"stage:153550","layout":1,"x":5,"y":7}` 或 `{"id":"153550","keyword":"精英"}` |
 | `morimens_materials` | `{"id":"character:awakener-0063","from_cap":10,"to_cap":60,"cards":1,"exalt":1}` |
 
@@ -147,13 +169,18 @@ python query.py --id pvp_kit:agrippa --section pvp
 | --- | --- |
 | `data/records.jsonl` | 每行一份档案。包含来源、别名、关联、养成、技能与额外的地图同名敌人关联。 |
 | `data/skills.jsonl` | 每行一条技能索引，含 `character_id`、分组、逐级效果和来源。 |
+| `data/pvp_cards.jsonl` | 每行一个对弈技能编号，包含名称、费用、效果、牌面、词条、来源和页面链接。 |
 | `data/stages.jsonl` | 每行一关。所有布局、节点名、候选敌人和分支已展开。 |
 | `data/maps.json` | 共享地图表。用布局、节点、战斗和敌人编号查表，可另查墙格及基础数值。 |
-| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 2。只读打开即可。 |
+| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 3。只读打开即可。 |
 
 ```sql
 SELECT card_id, section, name, image, image_kind
 FROM card_faces WHERE character_id = 'character:awakener-0060';
+
+SELECT c.id, c.name, c.cost, c.cost_unit, c.effect, o.record_id
+FROM pvp_cards c JOIN pvp_card_owners o ON o.card_id = c.id
+WHERE c.cost = 'X';
 
 SELECT name, tier, set_points, upgrade_to, upgraded_from
 FROM relic_set_members WHERE set_name = '凋亡';

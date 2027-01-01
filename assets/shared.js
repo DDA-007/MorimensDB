@@ -36,7 +36,7 @@ const icons={
  cards:'<rect x="4" y="4" width="12" height="17" rx="1"/><path d="m16 6 5 1-3 13M10 9l2 3-2 3-2-3z"/>'
 };
 function icon(name,size=18){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" aria-hidden="true">'+(icons[name]||icons.all)+'</svg>'}
-const types={character:'唤醒体',wheel:'命轮',map:'关卡地图',book:'资料库',star:'我的收藏',glossary:'术语',mode:'玩法',pvp_kit:'相位对弈',enemy:'怪物',posse:'钥令',relic:'造物',covenant:'密契',orison:'刻印',card:'公共卡'};
+const types={character:'唤醒体',wheel:'命轮',map:'关卡地图',book:'资料库',all:'全部资料',star:'我的收藏',glossary:'术语',mode:'玩法',pvp:'相位对弈',pvp_kit:'对弈卡组',pvp_wheel:'对弈命轮',pvp_posse:'对弈钥令',pvp_state:'对弈词条',enemy:'怪物',posse:'钥令',relic:'造物',covenant:'密契',orison:'刻印',card:'公共卡'};
 const realms={'混沌':'chaos','深海':'aequor','血肉':'caro','超维':'ultra'};
 const baseRealm=r=>r?.details?.base_realm||r?.realm?.split('·').pop();
 function sigil(v){
@@ -78,9 +78,10 @@ function info(){
  popup('图鉴指南',`<div class="reading guide"><h3>查找档案</h3><p>输入名称、拼音、技能或效果，按空格组合多个关键词。点亮星标就能在「我的收藏」中找到这份档案。</p>
  <h3>常用快捷键</h3><div class="key-guide"><kbd>/</kbd><span>搜索当前栏目</span><kbd>Enter</kbd><span>打开首个搜索结果</span><kbd>←　→</kbd><span>切换相邻档案</span><kbd>Esc</kbd><span>关闭弹窗或返回列表</span></div>
  <h3>关卡地图</h3><p>在列表上方切换难度或层数。点击图例依次定位同类节点，或在「节点一览」中搜索敌人、事件或坐标，如 5,7。可复制当前节点、整条路线，或导出整关的所有布局与分支。</p>
- <h3>资料库</h3><p>在造物里同时选「原初」和「主宰」，再选「黄金」，就能看到两类黄金造物。再次点击可取消选择。复制地址栏链接就能分享筛选结果。</p>
+ <h3>资料库</h3><p>点击「全部资料」浏览七类档案，或直接搜索。进入造物后，同时选「原初」和「主宰」，再选「黄金」，就能看到两类黄金造物。再次点击可取消选择。复制地址栏链接就能分享筛选结果。</p>
  <p>把鼠标移到造物图标上可预览效果。点开造物后，按篇章和品质切换版本，或展开「对照其他版本」比较效果。</p>
- <p>钥令可以按界域和角色查找。相位对弈支持按定位筛选，卡组详情标明算力、狂气和效果。</p>
+ <p>钥令可以按界域和角色查找。</p>
+ <h3>相位对弈</h3><p>分别浏览唤醒体卡组、命轮、钥令和对弈词条。点击效果中的词条可查看规则，从词条详情可反查相关卡牌。</p>
  <h3>资料来源</h3><div class="credit-links">${link('https://morimens.huijiwiki.com/wiki/官方网站','忘却前夜中文维基')}${link('https://skeydb.com/','SKeyDB · dansa 与贡献者')}${link(db.coverage.localization,'Morimens Localizations')}${link('https://qingdengbuyi.top/morimens-tools.html#zones','青灯不弈')}${link('https://www.kaiden.gg/morimens/traphase/','Kaiden.gg')}</div></div>`)
 }
 
