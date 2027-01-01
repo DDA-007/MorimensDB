@@ -24,6 +24,15 @@ def load_parts(root=ROOT):
             raise ValueError(f"Expected array or object in {file.name}")
     catalog = dict(parts["catalog"], records=parts["records"])
     atlas = {key: parts["map_" + key] for key in parts["release"]["map_keys"]}
+    # Expand the shared index so every exported stage is self-contained.
+    initial_items = atlas.pop("initial_items", {})
+    guides = atlas.pop("guides", {})
+    for stage in atlas["stages"]:
+        if guide := stage.pop("guide_id", None):
+            stage["guide"] = guides[str(guide)]
+        ids = stage.pop("initial_relic_ids", [])
+        if ids:
+            stage["initial_relics"] = [initial_items[str(game_id)] for game_id in ids]
     if len(catalog["records"]) != sum(catalog["coverage"]["counts"].values()):
         raise ValueError("Some record files are missing")
     if len(atlas["stages"]) != atlas["meta"]["total"]:

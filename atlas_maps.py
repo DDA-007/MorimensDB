@@ -290,8 +290,11 @@ def named_locations(atlas, stage, battles):
     def node(nid):
         n = atlas["nodes"][str(nid)]
         name = atlas["node_types"][str(n["type"])][0]
-        return dict(node_id=nid, **option(dict(type=n["type"], name=name,
+        item = dict(node_id=nid, **option(dict(type=n["type"], name=name, title=n.get("title"), text=n.get("text"),
                     battles=[n["battle"]] if n.get("battle") else [])))
+        if event_id := n.get("event_id"):
+            item.update(event_id=event_id, event_ids=n["event_ids"], title=atlas["events"][str(event_id)]["name"])
+        return item
 
     if stage["kind"] == "hex":
         for layout, mid in enumerate(stage["layouts"], 1):
@@ -305,8 +308,12 @@ def named_locations(atlas, stage, battles):
             for group_id in seg["groups"]:
                 group = atlas["groups"][str(group_id)]
                 for step, o in enumerate(group["options"], 1):
-                    yield dict(segment=segment, segment_name=seg["name"], random_branch=seg["random"],
-                               group_id=group_id, group_name=group["name"], step=step, options=[option(o)])
+                    options = [node(i) for i in o["node_ids"]] if o.get("node_ids") else [option(o)]
+                    position = dict(segment=segment, segment_name=seg["name"], random_branch=seg["random"],
+                                    group_id=group_id, group_name=group["name"], step=step, options=options)
+                    if "random_node_id" in o:
+                        position["random_node_id"] = o["random_node_id"]
+                    yield position
 
 
 def stage_document(atlas, stage):
@@ -325,6 +332,7 @@ def stage_document(atlas, stage):
         ids = stage["chain"]
     else:
         result["groups"] = {str(g): get("groups", g) for s in stage["segments"] for g in s["groups"]}
+        ids = [i for g in result["groups"].values() for o in g["options"] for i in o.get("node_ids", [])]
         bids = [i for g in result["groups"].values() for o in g["options"] for i in o["battles"]]
     if ids:
         result["nodes"] = {}
@@ -333,9 +341,27 @@ def stage_document(atlas, stage):
             result["nodes"][str(nid)] = dict(node, name=get("node_types", node["type"])[0])
             if node.get("battle"):
                 bids.append(node["battle"])
+    def enemy(eid, pos):
+        entry = get("enemies", eid)
+        row = dict(id=eid, position=pos, name=entry["name"])
+        if record := entry.get("record_id"):
+            row.update(record_id=record, page="index.html#" + record.replace(":", "/") + "/foe-" + str(eid))
+        return row
+
+    if key := stage.get("resonance_group"):
+        group = atlas["resonances"][key]
+        result.update(resonance_name=group["name"], resonance_ids=[v["id"] for v in group["nodes"]])
+    if sid := stage.get("stats_id"):
+        result["base_stats"] = get("base_stats", sid)
+    if tiers := stage.get("guide", {}).get("difficulties"):
+        result["tier_stats"] = {str(t["stats_id"]): get("base_stats", t["stats_id"]) for t in tiers}
+    if stage.get("enemy_ids"):
+        result["enemies"] = {str(i): get("enemies", i) for i in stage["enemy_ids"]}
+    if atlas["meta"].get("game_snapshot"):
+        result["game_snapshot"] = atlas["meta"]["game_snapshot"]
     if bids:
         result["battles"] = {str(i): dict(rank=get("battles", i)["rank"], enemies=[
-            dict(id=eid, position=pos, name=get("enemies", eid)["name"]) for eid, pos in get("battles", i)["enemies"]
+            enemy(eid, pos) for eid, pos in get("battles", i)["enemies"]
         ]) for i in unique(bids)}
     result["node_list"] = list(named_locations(atlas, stage, result.get("battles", {})))
     if not result["node_list"]:

@@ -88,6 +88,19 @@ function otherRelicEffects(r,others){
   <b>${esc(variantLabel(item))}${icon('right',14)}</b><span>${esc(gearText(item))}</span></a>`);
  return `<details class="relic-compare"><summary>对照其他版本<span>${others.length}</span>${icon('down',14)}</summary>${rows.join('')}</details>`
 }
+function relicPaths(item){
+ const rows=[];
+ for(const src of item.event_sources||[]){
+  const path=src.steps.join(' → ');
+  const gate=[src.visible_when,src.condition].filter(Boolean).join(' · ');
+  rows.push(`<a href="${esc(src.page.slice(10))}" class="event-source">${icon('map',17)}<span><b>${esc(src.name)}</b>${esc(path)}${gate?' <small>'+esc(gate)+'</small>':''}</span>${icon('right',16)}</a>`)
+ }
+ for(const rel of [...(item.relic_sources||[]),...(item.grants||[])]){
+  const label=item.grants?'第 '+rel.turn+' 回合获得':'第 '+rel.turn+' 回合由此造物授予';
+  rows.push(`<a href="#${rel.id.replace(':','/')}/${rel.variant_id}" class="relic-source">${icon('all',17)}<span><b>${esc(rel.name)}</b>${label}</span>${icon('right',16)}</a>`)
+ }
+ return rows.length?`<section class="gear-paths"><h4>${item.grants?'回合奖励':'获取途径'}</h4>${rows.join('')}</section>`:''
+}
 function gearList(r){
  const [item,...others]=gearRows(r);
  const group=item.set_id&&r.details.sets.find(s=>s.id===item.set_id);
@@ -99,7 +112,9 @@ function gearList(r){
  return `<article class="gear-entry" data-variant="${item.id}" ${r.type==='relic'?'aria-current="true"':''}>
   ${title}<div class="effect">${rich(gearText(item))}</div>${from}
   <details class="lore"><summary>英文对照</summary><p>${esc(gearEnglish(item))}</p></details>
-  ${otherRelicEffects(r,others)}</article>${panel}`
+  ${r.type==='relic'?itemStory(item,'造物故事'):''}
+  ${item.stage_count?`<a class="field-link gear-map" href="#map/find?relic=${item.game_id}">${icon('map',16)}作为初始造物的 ${num(item.stage_count)} 关${icon('right',15)}</a>`:''}
+  ${relicPaths(item)}${otherRelicEffects(r,others)}</article>${panel}`
 }
 function gearScales(r){
  return gearRows(r).some(it=>it.effect_levels)||r.details.sets?.some(group=>group.bonuses.some(b=>b.effect_levels))
@@ -140,6 +155,7 @@ function relicExport(r){
   page:'index.html'+route(r)+'/'+item.id,account_level:accountLevel,effect:gearText(item),
   acquisition_modes:item.acquisition_modes||[],set_id:group?.id||null,
   set_bonuses:group?group.bonuses.map(b=>({pieces:b.pieces,effect:gearText(b)})):[]};
+ for(const key of ['event_sources','relic_sources','grants'])if(item[key])selection[key]=item[key];
  return {...r,selection}
 }
 function gearCopy(r){
@@ -150,6 +166,9 @@ function gearCopy(r){
  return [name+' · '+types[r.type],gearScales(r)?'守密人 Lv.'+accountLevel+' · 额外界域精通 0 · 收集加成 0%':'',
  ...rows.map(item=>{
   const label=r.type==='relic'?relicLabel(item):item.label;
-  return (label?'【'+label+'】':'')+(item.upgraded_from?item.name_zh+'　':'')+gearText(item)
+  return (label?'【'+label+'】':'')+(item.upgraded_from?item.name_zh+'　':'')+gearText(item)+
+   (item.event_sources||[]).map(src=>'\n'+[src.name,...src.steps].join(' → ')).join('')+
+   (item.relic_sources||[]).map(src=>'\n'+src.name+' · 第 '+src.turn+' 回合获得').join('')+
+   (item.grants||[]).map(src=>'\n第 '+src.turn+' 回合获得 '+src.name).join('')
  }),...sets,r.sources[0].url].filter(Boolean).join('\n')
 }

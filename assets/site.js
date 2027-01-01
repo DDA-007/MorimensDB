@@ -56,6 +56,20 @@
  window.loadAtlas=()=>loading??=Promise.all(config.map_scripts.map(script)).then(()=>{
   const atlas={};
   for(const k of config.map_keys)atlas[k]=parts['map_'+k];
+  for(const stage of atlas.stages){
+   if(stage.guide_id){
+    stage.guide=atlas.guides[stage.guide_id];
+    delete stage.guide_id
+   }
+   if(!stage.initial_relic_ids)continue;
+   stage.initial_relics=stage.initial_relic_ids.map(id=>{
+    const relic=atlas.initial_items[id];
+    if(!relic)throw new Error('Missing starting relic '+id);
+    return relic
+   });
+   delete stage.initial_relic_ids
+  }
+  delete atlas.guides;
   window.MORIMENS_MAPS=atlas;return atlas
  });
  document.documentElement.classList.remove('loading')

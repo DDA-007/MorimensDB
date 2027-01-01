@@ -3,7 +3,7 @@ let currentTab='',level=1,attrLevel=60,rank=0,form=false,talentMax=false,default
 const progress={from:10,to:60,skillFrom:1,skillTo:6,cards:1,exalt:1};
 const bonusLabel={DeathResistance:'死亡抵抗',CritRate:'暴击率',RealmMastery:'界域精通',DamageAmplification:'伤害强效',SigilYield:'黑印掉落',AliemusRegen:'狂气回充',KeyflareRegen:'银钥充能',CritDamage:'暴击伤害'};
 const statNames={constitution:'体质',attack:'攻击',defense:'防御',crit_rate:'暴击率',crit_damage:'暴击伤害',aliemus_regen:'狂气回充等级',keyflare_regen:'银钥充能等级',realm_mastery:'界域精通',sigil_yield:'黑印掉落',damage_amplification:'伤害强效',death_resistance:'死亡抵抗'};
-const terms=new Map(records.filter(r=>r.type==='glossary').map(r=>[r.name,r]));
+const terms=new Map(records.filter(r=>r.type==='glossary'&&!r.details.realm_rules).map(r=>[r.name,r]));
 const highlightTerms=[...terms.keys()].filter(t=>!['攻击','防御','体质','消耗','刻印','保留'].includes(t)).sort((a,b)=>b.length-a.length);
 const wordPattern=new RegExp('('+highlightTerms.map(t=>t.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')).join('|')+'|[+−-]?\\d+(?:\\.\\d+)?[%％×]?)','g');
 function rich(txt){
@@ -14,7 +14,7 @@ const pve=r=>r.details.pve_profile;
 const statAt=r=>pve(r).stats.level_snapshots.find(l=>l.level===attrLevel);
 const primary=r=>statAt(r)[defaultBonus?'community_default_primary':'raw_primary'];
 const primaryNames=['constitution','attack','defense'];
-function artPath(r){return form&&r.details.forms?r.details.forms.alternatives[0].image:r.image?.path}
+function artPath(r){return r.type==='enemy'?foeFor(r).image:r.details.skill_only?r.details.card_image:form&&r.details.forms?r.details.forms.alternatives[0].image:r.image?.path}
 function tiny(r){
  const art=r.details.portrait||r.image?.path;
  return `<a class="tiny tiny-${r.type}" href="${route(r)}">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r))}<span>${esc(r.name)}<small>${esc([r.rarity,r.details.main_stat||r.role].filter(Boolean).join(' · '))}</small></span>${icon('right',16)}</a>`
@@ -105,7 +105,7 @@ function sidePanel(r){
  const links=r.type==='character'?linked(r,'wheel'):r.type==='wheel'?linked(r,'character'):[];
  const movies=(r.animations||[]).filter(a=>a.kind==='local');
  const actions=moviePreview(r)+(movies.length?btn('motion','动作','play'):'');
- return `<aside class="portrait">${art?`<button class="large-art ${r.type}" data-action="zoom" aria-label="放大${name}图片"><img ${imageAttrs(art)} alt="${name}"><span class="frame"></span><span class="zoom">${icon('zoom',17)}</span></button>`:''}
+ return `<aside class="portrait">${art?`<button class="large-art ${r.type}${r.details.skill_only?' memory-art':''}" data-action="zoom" aria-label="放大${name}图片"><img ${imageAttrs(art)} alt="${name}"><span class="frame"></span>${!form&&r.details.illustration?`<span class="art-label">${r.details.outfits?'外观 · '+(1+r.details.outfits.length):'查看立绘'}</span>`:''}<span class="zoom">${icon('zoom',17)}</span></button>`:''}
  ${actions?`<div class="media-actions">${actions}</div>`:''}
  ${links.length?`<section class="relations">${subHead(r.type==='character'?'关联命轮':'关联唤醒体')}${links.map(tiny).join('')}</section>`:''}</aside>`;
 }
@@ -114,10 +114,11 @@ function detailName(r){
  const d=r.details,f=form&&d.forms?.alternatives[0],version=focusedRelic(r);
  const rarity=version?version.rarity:r.rarity;
  return `<div class="identity"><div>${labelLine(f?.name||version?.name_en||d.name_en||types[r.type])}<div class="title-row"><h1>${esc(displayName(r))}</h1>${rarity?`<span class="rarity">${esc(rarity)}</span>`:''}</div>
- <div class="identity-meta">${r.realm&&r.realm!=='无'?sigil(baseRealm(r))+esc(r.realm):''}${[r.role,d.main_stat,d.availability].filter(Boolean).map(m=>`<span>${esc(m)}</span>`).join('')}</div></div>
+ <div class="identity-meta">${r.realm&&r.realm!=='无'?sigil(baseRealm(r))+(d.realm_id?`<a class="realm-name" href="${route(lookup(d.realm_id))}" title="查看界域规则">${esc(r.realm)}</a>`:d.realm_rules?(d.advanced?'进阶界域':'基础界域'):esc(r.realm)):''}${[d.realm_rules?null:r.role,d.main_stat,d.availability].filter(Boolean).map(m=>`<span>${esc(m)}</span>`).join('')}</div></div>
  ${d.forms?ctr('形态',[0,1],Number(form),'form',i=>['神王','诞临'][i]):''}</div>`
 }
 function renderDetail(r,tab,subtab=''){
+ readFieldRoute(r,tab,subtab);
  focusVariant=r.details.variants?.find(v=>v.id===tab)?.id||(r.type==='relic'?r.details.variants[0].id:'');
  const i=entryIndex(r);
  const special=['character','wheel'].includes(r.type);
@@ -130,7 +131,7 @@ function renderDetail(r,tab,subtab=''){
  <div class="detail-nav"><div class="ret"><a href="${esc(backAddress())}" class="back">${icon('back')}返回${title}</a>
  <div class="arrows"><button data-action="prev" aria-label="上一项" title="${esc(listing[i-1]?.name)}" ${i<=0?'disabled':''}>${icon('left')}</button><span>${i+1} / ${listing.length}</span><button data-action="next" aria-label="下一项" title="${esc(listing[i+1]?.name)}" ${i+1>=listing.length?'disabled':''}>${icon('right')}</button></div></div>
  <div class="actions">${starBtn(r,true)}${special?btn('compare','对比','compare'):''}${btn('copy','复制资料','copy')}${btn('export','导出','download')}</div></div>
- <div class="d-layout ${special?'':'secondary'} ${r.image?.path&&!isDuel(r.type)?'':'no-art'}">${sidePanel(r)}<section class="d-main"><div class="detail-heading">${detailName(r)}${spritePanel(r,form,previous)}</div><div id="tabs"></div><div id="chapter"></div><div class="detail-foot">${btn('sources','查看资料来源','book','quiet')}<small>国际服　/　${db.generated_at}</small></div></section></div></div>`;
+ <div class="d-layout ${special?'':'secondary'} ${r.image?.path&&!isDuel(r.type)?'':'no-art'}${r.details.realm_rules?' realm-detail':''}">${sidePanel(r)}<section class="d-main"><div class="detail-heading">${detailName(r)}${spritePanel(r,form,previous)}</div><div id="tabs"></div><div id="chapter"></div><div class="detail-foot">${btn('sources','查看资料来源','book','quiet')}<small>国际服　/　${db.generated_at}</small></div></section></div></div>`;
  watchFigure(previous,r,form);watchMoviePreview(r);switchTab((form&&subtab)||tab||'');
 }
 function switchTab(tab){
@@ -144,7 +145,7 @@ function switchTab(tab){
 }
 function renderChapter(){
  const r=active;
- $('#chapter').innerHTML=r.type==='character'?({skills:skillDeck,talents:talentsPanel,stats:statPanel,materials:materialPanel,builds:buildPanel,profile:bioPanel,pvp:pvpPanel,theophany:formPanel}[currentTab])(r):r.type==='wheel'?wheelPanel(r)+duelCounterpart(r)+recommendedFor(r):otherPanel(r);
+ $('#chapter').innerHTML=r.type==='character'?({skills:skillDeck,talents:talentsPanel,stats:statPanel,materials:materialPanel,builds:buildPanel,profile:bioPanel,pvp:pvpPanel,theophany:formPanel}[currentTab])(r):r.type==='wheel'?wheelPanel(r)+experienceBox(r)+itemStory(r.details,'命轮故事')+duelCounterpart(r)+recommendedFor(r):otherPanel(r);
 }
 function summaryStats(r){
  return `<dl class="primary-stats">${primaryNames.map((k,i)=>`<div><dt>${icon(['heart','attack','shield'][i],18)} ${statNames[k]}</dt><dd>${num(primary(r)[k])}</dd></div>`).join('')}</dl>`
@@ -161,7 +162,7 @@ function facePreview(key,raw=false,variation=0){
  const duel=key.startsWith('duel-');
  const kit=duel?(isDuel(active.type)?active:linked(active,'pvp_kit')[0]):null;
  const owner=duel?lookup(kit.details.character_id)||kit:active;
- const p=pve(owner),cards=duel?duelCards(kit):[...p.cards,...p.exalts,...p.derived_cards,...p.enlightens];
+ const p=pve(owner),cards=duel?duelCards(kit):[...p.cards,...p.exalts,...p.derived_cards,...p.enlightens,...p.deepening_skills];
  const q=duel?cards[+key.slice(5)]:cards.find(c=>c.id===key);
  if(!q?.card_image)return;
  const variants=q.card_image_variants||[],selected=variants[variation]||variants[0];
@@ -189,9 +190,10 @@ function facePreview(key,raw=false,variation=0){
  if(keepFocus)$$('[aria-label]',modal).find(el=>el.getAttribute('aria-label')===keepFocus)?.focus({preventScroll:true})
 }
 function skillBox(q,index='',small=false){
+ if(q.form_effects)return powerCard(q);
  const s=q.slot,lev=q.family==='passive'?1:q.max_level?talentMax?q.max_level:1:level;
  const txt=q.effects?.[Math.min(lev,q.effects.length)-1]||q.description;
- const label=skillLabels[s]||(q.max_level?'天赋  Lv.'+lev:q.family==='passive'?'天赋':q.derived_from?'衍生卡':'');
+ const label=q.potency_label?(s.startsWith('E')?q.potency_label:q.potency_label+' · '+skillLabels[s]):skillLabels[s]||(q.max_level?'天赋  Lv.'+lev:q.family==='passive'?'天赋':q.derived_from?'衍生卡':'');
  const cost=q.cost!=null?`<span class="cost" title="${esc(q.cost_unit||'算力')}"><b>${esc(q.cost)}</b> ${esc(q.cost_unit||'算力')}</span>`:'';
  const keys=(q.keywords||[]).map(t=>{
   const text=esc(t.label)+(t.value!=null?' '+esc(t.value):''),entry=terms.get(t.label);
@@ -199,7 +201,7 @@ function skillBox(q,index='',small=false){
  }).join('');
  const face=cardFace(q,label);
  return `<article class="skill ${s||''} ${small?'compact':''} ${face?'illustrated':''}"><div class="skill-main">${face}<header>${label&&!face?`<small>${label}</small>`:''}<h4>${esc(titleOf(q))}</h4>${cost}</header>
- <div class="effect">${rich(txt)}</div></div>${keys||q.id?`<div class="skills-bottom">${keys}${q.id?`<button class="inspect" data-skill="${q.id}" aria-label="查看${esc(titleOf(q))}详情" title="查看技能详情">详情${icon('right',13)}</button>`:''}</div>`:''}</article>`
+ <div class="effect">${skillText(q,txt)}</div></div>${keys||q.id?`<div class="skills-bottom">${keys}${q.id?`<button class="inspect" data-skill="${q.id}" aria-label="查看${esc(titleOf(q))}详情" title="查看技能详情">详情${icon('right',13)}</button>`:''}</div>`:''}</article>`
 }
 function dimensionalImage(r){
  const item=lookup(r.details.dimensional_image_id);
@@ -217,14 +219,14 @@ function talentsPanel(r){
  if(form){
   const [enlightens,talents]=r.details.forms.alternatives[0].upgradeGroups;
   return subHead('天赋',ctr('天赋等级',[0,1],Number(talentMax),'maxTalent',i=>i?'满级':'初始'))+
-  '<div class="deck">'+talents.entries.map(q=>skillBox(q)).join('')+'</div>'+
+  '<div class="deck royal-talents">'+[...pve(r).talents.filter(q=>q.form_effects),...talents.entries].map(q=>skillBox(q)).join('')+'</div>'+
   subHead('启灵')+'<p class="hint">'+esc(enlightens.intro_zh)+'</p><div class="deck">'+enlightens.entries.map(q=>skillBox(q)).join('')+'</div>'
  }
- const p=pve(r),ranked=[...p.enlightens].sort((a,b)=>['E1','E2','E3','OverExalt','AbsoluteAxiom'].indexOf(a.slot)-['E1','E2','E3','OverExalt','AbsoluteAxiom'].indexOf(b.slot));
+ const p=pve(r),ranked=[...p.enlightens,...p.deepening_skills];
  const special=lookup(r.details.dimensional_image_id);
  return subHead('天赋',ctr('天赋等级',[0,1],Number(talentMax),'maxTalent',i=>i?'满级':'初始'))+
- `<div class="deck">${p.talents.map(q=>skillBox(q)).join('')}</div>`+subHead('启灵与人格深化',levelSelect())+
- `<div class="deck">${ranked.map(q=>skillBox(q)).join('')}</div>`+(special?subHead('专属造物')+tiny(special):'')
+ `<div class="deck${r.details.forms?' royal-base':''}">${p.talents.map(q=>skillBox(q)).join('')}</div>`+subHead('启灵与人格深化',ranked.some(q=>q.effects.length>1)?levelSelect():'')+
+ `<div id="potency-track">${potencyTrack(r)}</div><div class="deck">${ranked.map(q=>skillBox(q)).join('')}</div>`+(special?subHead('专属造物')+tiny(special):'')
 }
 function buildPanel(r){
  const all=r.details.builds||[],b=all[buildChoice];
@@ -232,7 +234,7 @@ function buildPanel(r){
  const relic=lookup(r.details.dimensional_image_id);
  const links=owned.length?subHead('关联命轮')+'<div class="deck">'+owned.map(tiny).join('')+'</div>':'';
  const gear=(name,rows)=>rows.length?subHead(name)+rows.map(item=>`<article class="gear-link">${tiny(item)}${item.details.effect_levels?'<small>守密人 Lv.'+accountLevel+'</small>':''}<div class="effect">${rich(gearText(item.details,item.id))}</div></article>`).join(''):'';
- const pieces=gear('关联钥令',linked(r,'posse'))+gear('专属造物',relic?[relic]:[]);
+ const pieces=affinityGear(r)+gear('关联钥令',linked(r,'posse'))+gear('专属造物',relic?[relic]:[]);
  if(!b)return links+pieces;
  const tabs=all.length>1?ctr('配装方向',all.map((_,i)=>i),buildChoice,'build',i=>all[i].name):'';
  const priority=b.substats.map(keys=>`<span>${esc(keys.join(' / '))}</span>`).join(icon('right',13));
@@ -241,7 +243,7 @@ function buildPanel(r){
  <div><small>副属性优先级</small><div class="priorities">${priority||'未指定'}</div></div></div>
  ${b.note?'<p class="hint">'+esc(b.note)+'</p>':''}
  ${subHead('推荐命轮')}<div class="build-groups">${b.wheels.map(g=>`<section><h4>${esc(g.label)}</h4><div class="build-items">${g.ids.map(i=>tiny(lookup(i))).join('')}</div></section>`).join('')}</div>
- ${subHead('推荐密契')}<div class="build-items covenants">${b.covenants.map(i=>tiny(lookup(i))).join('')}</div>
+ ${subHead('配装推荐密契')}<div class="build-items covenants">${b.covenants.map(i=>tiny(lookup(i))).join('')}</div>
  ${links}${pieces}`
 }
 function recommendedFor(r){
@@ -264,7 +266,7 @@ function statPanel(r){
  const stats=pve(r).stats,s=statAt(r),levels=stats.level_snapshots.map(v=>v.level);
  return subHead('等级属性',ctr('属性模型',[1,0],Number(defaultBonus),'bonus',i=>i?'默认加成':'零加成'))+
  `<div class="stat-section"><div class="stat-level"><span>Lv. ${attrLevel}</span>${ctr('角色等级',levels,attrLevel,'attr')}</div>${summaryStats(r)}
- <dl class="datum-grid">${Object.entries(s.substats).map(([key,value])=>panel(statNames[key]||key,num(value)+stats.substat_units[key])).join('')}</dl></div>
+ <dl class="datum-grid">${stats.fury?panel('初始狂气',stats.fury.start)+panel('狂气上限',stats.fury.maximum):''}${Object.entries(s.substats).map(([key,value])=>panel(statNames[key]||key,num(value)+stats.substat_units[key])).join('')}</dl></div>
  <p class="hint">基础属性加成　+${defaultBonus?stats.source_default_bonus_levels:0} 级　·　副属性为灵知深化前数值</p>
  ${subHead('成长表')}<div class="table-wrap"><table><thead><tr><th>等级</th><th>体质</th><th>攻击</th><th>防御</th></tr></thead><tbody>${stats.level_snapshots.map(a=>`<tr class="${a.level===attrLevel?'current':''}"><td><button data-op="attr" data-value="${a.level}">Lv.${a.level}</button></td>${primaryNames.map(k=>`<td>${a[defaultBonus?'community_default_primary':'raw_primary'][k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
@@ -288,19 +290,23 @@ function materialPanel(r){
  <div><span>狂气爆发</span>${sel('exalt','是否升级狂气爆发',[0,1],'× ')}</div></div>
  <div class="totals">${itemsHtml(budget(r))}</div></div>
  <p class="hint">合计所选等级区间的升格与技能升级材料。</p>
- ${subHead('逐阶升格')}<div class="bill">${p.breakthroughs.map(s=>`<div><strong>${s.level_from} → ${s.level_to}</strong><div>${itemsHtml(s.items)}</div></div>`).join('')}</div>
+ ${experienceBox(r)}
+ ${subHead('逐阶升格')}${milestones(r)}<div class="bill">${p.breakthroughs.map(s=>`<div><strong>${s.level_from} → ${s.level_to}</strong><div>${itemsHtml(s.items)}</div></div>`).join('')}</div>
  ${subHead('技能升级 · 单张费用')}<div class="bill">${p.skills.map(s=>`<div><strong>Lv.${s.level} → ${s.level+1}</strong><div><section><small>指令卡</small>${itemsHtml(s.command_items)}</section><section><small>狂气爆发</small>${itemsHtml(s.exalt_items)}</section></div></div>`).join('')}</div>`;
 }
 function bioPanel(r){
  const d=r.details,b=d.bio||{};
- const meta={'登场日期':d.release_date,'所属阵营':b.faction||d.faction_en,'性别':b.Gender_zh||({'Male':'男','Female':'女'})[b.gender],'生日':b.birthday,'身高':b.Height_zh||b.height,'体重':b.Weight_zh||b.weight,'灵知指数':b.gnosticIndex,'配音':b.VoiceActor_zh||b.voiceActor,'画师':b.Painter_zh,'获取方式':d.wiki_acquisition?.join('、')||d.availability};
- return subHead('角色档案')+`<p class="reading">${esc(r.summary)}</p><div class="keywords">${d.traits?.map(t=>`<span class="keyword">${esc(t)}</span>`).join('')||''}</div>
- <dl class="datum-grid">${Object.entries(meta).filter(([,v])=>v&&v!=='?').map(([k,v])=>panel(k,v)).join('')}</dl>`+
- (pve(r).cards.some(q=>q.flavor)?subHead('卡牌故事')+pve(r).cards.concat(pve(r).exalts).filter(q=>q.flavor).map(q=>`<details class="lore"><summary>${esc(titleOf(q))}</summary><p>${esc(q.flavor)}</p></details>`).join(''):'')
+ const meta={'登场日期':d.release_date,'篇章':d.chapter,'所属阵营':b.faction||d.faction_en,'性别':b.Gender_zh||({'Male':'男','Female':'女'})[b.gender],'生日':b.birthday,'身高':b.Height_zh||b.height,'体重':b.Weight_zh||b.weight,'灵知指数':b.gnosticIndex,'配音':b.VoiceActor_zh||b.voiceActor,'画师':b.Painter_zh,'获取方式':d.wiki_acquisition?.join('、')||d.availability};
+ return subHead('角色档案')+`<p class="reading">${esc(d.introduction||r.summary)}</p><div class="keywords">${d.traits?.map(t=>`<span class="keyword">${esc(t)}</span>`).join('')||''}</div>
+ <dl class="datum-grid">${Object.entries(meta).filter(([,v])=>v&&!/^[?？]+$/.test(String(v))).map(([k,v])=>panel(k,v)).join('')}</dl>`+
+ profileFiles(r)+(pve(r).cards.some(q=>q.flavor)?subHead('卡牌故事')+pve(r).cards.concat(pve(r).exalts).filter(q=>q.flavor).map(q=>`<details class="lore"><summary>${esc(titleOf(q))}</summary><p>${esc(q.flavor)}</p></details>`).join(''):'')
 }
 const rankLabel=i=>i>3?'E3 + '+(i-3):'E'+i;
+const wheelLevel=r=>r.details.enhancement.levels[r.details.enhancement.upgradable===false?0:rank];
 function wheelPanel(r){
- const d=r.details,a=d.enhancement,l=a.levels[rank];
+ const d=r.details,a=d.enhancement,l=wheelLevel(r);
+ if(a.upgradable===false)return subHead('纪念命轮效果')+
+  `<article class="wheel-effect"><div class="wheel-stat"><span>${esc(d.main_stat)}</span><b>+${esc(l.main_stat)}</b></div><div class="effect">${rich(l.effect)}</div></article>`;
  return subHead('命轮效果',ctr('命轮效果等级',[0,1,2,3],Math.min(rank,3),'rank',rankLabel))+
  `<article class="wheel-effect"><div class="wheel-stat"><span>${esc(d.main_stat)}</span><b>+${esc(l.main_stat)}</b><small>${rankLabel(rank)}</small></div>
  <div class="effect">${rich(l.effect)}</div><div class="range-head"><label for="refine">强化等级</label><span>${rankLabel(rank)}</span></div><div class="range-row"><button data-op="rank" data-value="${rank-1}" aria-label="强化降低" ${rank?'':'disabled'}>${icon('minus',16)}</button><input type="range" id="refine" min="0" max="15" step="1" value="${rank}"><button data-op="rank" data-value="${rank+1}" aria-label="强化提高" ${rank===15?'disabled':''}>${icon('plus',16)}</button></div><p class="hint">${a.scaling.perLevel==='0'?'此命轮主属性保持不变。':'E0 至 E3 改变效果。E3 之后每强化一级，'+esc(d.main_stat)+'增加 '+esc(a.scaling.perLevel)+'，效果维持 E3。'}</p></article>
@@ -324,35 +330,38 @@ function encounterPanel(r){
  const data=r.details.map_encounters;
  if(!data)return '';
  const places=Object.entries(data.categories).map(([k,n])=>`<a href="${esc(encounterLink(r.name,k))}">${esc(k)}<b>${num(n)}</b></a>`);
- return data.descriptions.map(txt=>`<p class="reading">${esc(txt)}</p>`).join('')+
-  subHead('出没关卡',`<a class="quiet" href="${esc(encounterLink(r.name))}">全部 ${num(data.stage_count)} 关${icon('right',15)}</a>`)+
+ return subHead('出没关卡',`<a class="quiet" href="${esc(encounterLink(r.name))}">全部 ${num(data.stage_count)} 关${icon('right',15)}</a>`)+
   `<div class="encounter-links">${places.join('')}</div>`
 }
 function otherPanel(r){
  if(isDuel(r.type))return pvpPanel(r);
- if(['posse','relic'].includes(r.type))return gearPanel(r)+(r.type==='posse'?duelCounterpart(r):'');
+ if(['posse','relic'].includes(r.type))return gearPanel(r)+(r.type==='posse'?itemStory(r.details,'钥令故事')+duelCounterpart(r):'');
  const d=r.details,links=r.related_ids.map(lookup).filter(Boolean);
- if(r.type==='covenant')return subHead('密契套装效果')+`<div class="set-grid">${d.sets.map(s=>`<article class="skill"><h4>${s.count} 件套</h4><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>${subHead('获取方式')}<p class="reading">${esc(d.availability)}</p>${recommendedFor(r)}`;
+ if(r.type==='covenant')return subHead('密契套装效果')+`<div class="set-grid">${d.sets.map(s=>`<article class="skill"><h4>${s.count} 件套</h4><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>${subHead('密契部位')}<section id="piece-view">${piecesPanel(r)}</section>${subHead('获取方式')}${covenantSources(d)}${recommendedFor(r)}`;
  if(r.type==='orison')return subHead('刻印效果')+`<div class="set-grid">${variantOrder(d.variants).map(s=>`<article class="skill" data-variant="${s.id}" ${focusVariant===s.id?'aria-current="true"':''}><header><img class="rune" alt="" ${imageAttrs(s.image)}><h4>${esc(s.tier)} · ${esc(r.name)}</h4></header><p class="effect">${rich(s.effect)}</p></article>`).join('')}</div>`;
- if(r.type==='enemy'&&d.map_encounters)return subHead('怪物档案')+`<dl class="datum-grid">${panel('阶层',d['阶层'])}${panel('类型',d['怪物类型'])}</dl>`+encounterPanel(r);
+ if(r.type==='enemy')return foePanel(r);
+ if(d.realm_rules)return realmPanel(r);
  const trans={opponent_type:'对手',match_format:'对局形式',rulesets:'规则',competition_form:'比赛形式',lineup_selection:'阵容选择',relic_type_en:'分类',variant_count:'变体数量',mode:'玩法',unlock:'解锁'};
  const facts=Object.entries(d).filter(([k,v])=>(trans[k]||/[\u4e00-\u9fa5]/.test(k))&&v&&typeof v!=='object');
  return (subHead(types[r.type])+
  `<div class="reading">${esc(r.summary||'')}${d.description_en?`<p>${esc(resolveEn(d.description_en,d.effect_args))}</p><small>初始效果</small>`:''}</div><dl class="datum-grid">${facts.map(([k,v])=>panel(trans[k]||k,v)).join('')}</dl>`)+
  (r.id.startsWith('mode:traphase')?`<a class="duel-counterpart" href="#pvp">${icon('pvp',18)}查看相位对弈卡组${icon('right',15)}</a>`:'')+
+ (d.arena?arenaGuide(d.arena):d.season_mode?seasonList(lookup('mode:traphase').details.arena,d.season_mode):'')+
  (links.length?subHead('关联档案')+`<div class="deck">${links.map(tiny).join('')}</div>`:'')
 }
 function dataForCopy(r){
+ if(r.details.realm_rules)return [r.name,r.summary,...r.details.realm_rules.map(v=>v.title+'　'+v.effect)].join('\n');
  if(isDuel(r.type))return duelCopy(r);
  if(r.type==='character'&&currentTab==='pvp')return duelCopy(linked(r,'pvp_kit')[0]);
  if(['posse','relic'].includes(r.type))return gearCopy(r);
- if(r.type==='wheel'){const l=r.details.enhancement.levels[rank];return [r.name,r.rarity,r.realm,rankLabel(rank),r.details.main_stat+' +'+l.main_stat].join(' · ')+'\n'+l.effect+'\n'+r.sources[1].url}
+ if(r.type==='wheel'){const l=wheelLevel(r);return [r.name,r.rarity,r.realm,r.details.enhancement.upgradable===false?'纪念命轮':rankLabel(rank),r.details.main_stat+' +'+l.main_stat].join(' · ')+'\n'+l.effect+'\n'+r.sources[1].url}
  if(r.type==='character'){
   const p=pve(r),s=primary(r);
   const lines=[r.name+' · '+r.rarity+' · '+r.realm+' · '+r.role,r.summary,'Lv.'+attrLevel+(defaultBonus?' 默认加成':' 零加成')+'　'+primaryNames.map(k=>statNames[k]+' '+s[k]).join(' / ')];
   if(form&&currentTab!=='builds'){
    const alt=r.details.forms.alternatives[0],groups=currentTab==='talents'?alt.upgradeGroups:alt.skillGroups;
    const out=[alt.name_zh+' · '+(currentTab==='talents'?'天赋与启灵':'诞临权能 Lv.'+level)];
+   if(currentTab==='talents')for(const q of p.talents)if(q.form_effects)out.push(powerText(q,true));
    for(const g of groups){
     out.push('【'+g.title_zh+'】',g.intro_zh||'');
     for(const q of g.entries){
@@ -369,11 +378,12 @@ function dataForCopy(r){
    const url=currentTab==='builds'?r.details.builds?.[buildChoice]?.source_url:'';
    return displayName(r)+'\n'+$('#chapter').innerText+'\n'+(url||r.sources.find(s=>s.url.includes('skeydb.com'))?.url||r.sources[0].url)
   }
-  for(const k of ['cards','exalts','derived_cards','talents','enlightens'])for(const q of p[k]){
+  for(const k of ['cards','exalts','derived_cards','talents','enlightens','deepening_skills'])for(const q of p[k]){
+   if(q.form_effects){lines.push(powerText(q,false));continue}
    // The same upgrade is indexed as an exalt and as an enlightenment.
-   if(k==='exalts'&&q.slot==='OverExalt'&&p.enlightens.some(t=>t.slot===q.slot&&t.name_zh===q.name_zh))continue;
+   if(k==='exalts'&&q.slot==='OverExalt'&&p.deepening_skills.some(t=>t.slot===q.slot&&t.name_zh===q.name_zh))continue;
    const i=q.max_level?talentMax?q.max_level:1:Math.min(level,q.effects.length);
-   lines.push([q.slot_label||q.family==='passive'&&'天赋',titleOf(q),q.cost!=null?q.cost+' '+q.cost_unit:'',q.effects.length>1?'Lv.'+i:'',q.effects[i-1]].filter(Boolean).join(' · '))
+   lines.push([q.potency_label,q.slot?.startsWith('E')&&q.potency_label?'':q.slot_label||q.family==='passive'&&'天赋',titleOf(q),q.cost!=null?q.cost+' '+q.cost_unit:'',q.effects.length>1?'Lv.'+i:'',q.effects[i-1]].filter(Boolean).join(' · '))
   }
   const image=lookup(r.details.dimensional_image_id);
   if(image)lines.push(image.name+'　'+gearText(image.details.variants[0]));
@@ -383,24 +393,25 @@ function dataForCopy(r){
  return r.name+'\n'+$('#chapter').innerText+'\n'+r.sources[0].url
 }
 function materialText(r){
- return r.name+'　上限 '+progress.from+' → '+progress.to+'　技能 '+progress.skillFrom+' → '+progress.skillTo+'　指令卡 × '+progress.cards+'　狂气爆发 × '+progress.exalt+'\n'+(budget(r).map(x=>x.name+' × '+x.quantity).join('\n')||'无消耗')
+ return r.name+'　上限 '+progress.from+' → '+progress.to+'　技能 '+progress.skillFrom+' → '+progress.skillTo+'　指令卡 × '+progress.cards+'　狂气爆发 × '+progress.exalt+'\n'+(budget(r).map(x=>x.name+' × '+x.quantity).join('\n')||'无消耗')+'\n'+experienceText(r)
 }
 function skillDetail(id){
  const p=pve(active),alt=active.details.forms?.alternatives[0];
- const rows=form&&alt?[...alt.skillGroups,...alt.upgradeGroups].flatMap(g=>g.entries):[...p.cards,...p.exalts,...p.derived_cards,...p.talents,...p.enlightens];
- const q=rows.find(x=>x.id===id);
+ const rows=form&&alt?[...alt.skillGroups,...alt.upgradeGroups].flatMap(g=>g.entries):[...p.cards,...p.exalts,...p.derived_cards,...p.talents,...p.enlightens,...p.deepening_skills];
+ const q=rows.find(x=>x.id===id)||p.talents.find(x=>x.form_effects&&x.id===id);
  if(!q)return;
  const args=Object.entries(q.effect_args||{}).filter(([,x])=>x.substatBonus);
- const details=q.effects.map((v,i)=>`<div><strong>${q.effects.length>1?'Lv.'+(i+1):'效果'}</strong><div class="effect">${rich(v)}</div></div>`).join('');
+ const details=q.form_effects?`<div class="power-body" data-shape="${Number(form)}">${powerBody(q,Number(form),0,true)}</div>`:q.effects.map((v,i)=>`<div><strong>${q.effects.length>1?'Lv.'+(i+1):'效果'}</strong><div class="effect">${skillText(q,v)}</div></div>`).join('');
  const upgrades=q.upgrade?.effects;
  const ups=upgrades?upgrades.map((v,i)=>`<div><strong>Lv.${i+1}</strong><div class="effect">${rich(v)}</div></div>`).join(''):(q.upgrades||[]).map(x=>{
-  const found=p.enlightens.find(y=>y.id===x.upgraderId);
+  const found=[...p.enlightens,...p.deepening_skills].find(y=>y.id===x.upgraderId);
   return found?`<div><strong>${esc(titleOf(found))}</strong><p>${rich(found.effects[Math.min(level,found.effects.length)-1])}</p></div>`:''
  }).join('');
  const face=cardFace(q,skillLabels[q.slot]);
- popup(titleOf(q),`<div class="skill-intro">${face}<p class="hint">${esc(q.name_en)}　${esc(q.slot_label||'')}　${q.cost!=null?esc(q.cost+' '+q.cost_unit):''}</p></div><div class="bill levels">${details}</div>
+ popup(titleOf(q),`<div class="skill-intro">${face}<p class="hint">${esc(q.name_en)}　${esc([q.potency_label,q.slot?.startsWith('E')&&q.potency_label?'':q.slot_label].filter(Boolean).join(' · '))}　${q.cost!=null?esc(q.cost+' '+q.cost_unit):''}</p></div>${q.form_effects?details:'<div class="bill levels">'+details+'</div>'}
  ${ups?subHead(q.upgrade?.name_zh||'强化效果')+'<div class="bill">'+ups+'</div>':''}
  ${args.length?`<p class="hint">属性加成　${args.map(([k,a])=>esc((bonusLabel[a.substatBonus.substat]||'属性')+' × '+a.substatBonus.multiplier)).join('、')}</p>`:''}
+ ${talentCost(q)}
  ${q.flavor?`<details class="lore"><summary>卡牌故事</summary><p>${esc(q.flavor)}</p></details>`:''}
  <details class="lore"><summary>英文对照</summary><p>${esc(resolveEn(q.description_en,q.effect_args,q.max_level?(talentMax?q.max_level:1):level))}</p></details>
  ${link(q.source_url,'SKeyDB')}`,'wide')
@@ -410,9 +421,9 @@ function comparePopup(id){
  const a=active,rows=records.filter(r=>r.type===a.type&&r.id!==a.id);
  const b=rows.find(x=>x.id===id)||rows.find(r=>r.id===comparedId)||rows.find(r=>r.realm===a.realm&&r.rarity===a.rarity)||rows[0];
  comparedId=b.id;
- const one=r=>`<section>${tiny(r)}${r.type==='wheel'?`<h4>${esc(r.details.main_stat)} +${esc(r.details.enhancement.levels[rank].main_stat)}</h4><p class="effect">${rich(r.details.enhancement.levels[rank].effect)}</p>`:
+ const one=r=>`<section>${tiny(r)}${r.type==='wheel'?`<h4>${r.details.enhancement.upgradable===false?'纪念命轮':rankLabel(rank)} · ${esc(r.details.main_stat)} +${esc(wheelLevel(r).main_stat)}</h4><p class="effect">${rich(wheelLevel(r).effect)}</p>`:
  `${summaryStats(r)}<dl class="datum-grid">${Object.entries(statAt(r).substats).map(([k,v])=>panel(statNames[k],num(v)+pve(r).stats.substat_units[k])).join('')}</dl>${[pve(r).exalts[0],...pve(r).cards.slice(2)].map(q=>`<h4>${esc(titleOf(q))}</h4><p class="effect">${rich(q.effects[Math.min(level,q.effects.length)-1])}</p>`).join('')}`}</section>`;
- popup(types[a.type]+'对比',`<div class="compare-head">${choice('comparison','选择对比对象',rows.map(r=>[r.id,r.name]),b.id)}<small>${a.type==='wheel'?rankLabel(rank):'角色 Lv.'+attrLevel+' · 技能 Lv.'+level+' · '+(defaultBonus?'默认加成':'零加成')}</small></div><div class="compare">${one(a)}${one(b)}</div>`,'wide')
+ popup(types[a.type]+'对比',`<div class="compare-head">${choice('comparison','选择对比对象',rows.map(r=>[r.id,r.name]),b.id)}<small>${a.type==='wheel'?'':'角色 Lv.'+attrLevel+' · 技能 Lv.'+level+' · '+(defaultBonus?'默认加成':'零加成')}</small></div><div class="compare">${one(a)}${one(b)}</div>`,'wide')
 }
 function showReferences(r){
  const refs=new Map();
@@ -448,6 +459,8 @@ function changeRelicVersion(link){
 }
 function detailClick(el,event){
  const d=el.dataset,a=d.action,r=active;
+ if(d.field){fieldClick(el);return}
+ if(a==='zoom'&&!form&&r.details.illustration){gallery(r);return}
  if(d.relicVersion&&r.type==='relic'&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
   event.preventDefault();changeRelicVersion(el);return
  }
@@ -501,6 +514,7 @@ function playGameVideo(index){
  video.addEventListener('error',()=>{if(video.parentElement)video.parentElement.innerHTML='<p class="reading">这段演出暂时无法播放。</p>'})
 }
 function detailInput(el){
+ if(el.dataset.experience){updateExperience(el);return}
  if(el.dataset.scaling){duelInput(el);return}
  if(el.id==='gear-level'){updateGear(Number(el.value));return}
  if(el.id==='refine'){rank=Number(el.value);
@@ -509,6 +523,7 @@ function detailInput(el){
   $('.wheel-stat small').textContent=$('.range-head span').textContent=rankLabel(rank)}
 }
 function detailChange(el){
+ if(el.dataset.experience){updateExperience(el,true);return}
  if(el.id==='refine'){renderChapter();$('#refine').focus({preventScroll:true})}
  if(el.id==='comparison')comparePopup(el.value);
  if(el.id.startsWith('budget-')){

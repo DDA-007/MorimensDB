@@ -14,9 +14,9 @@ const libraryGroups={
   ['group','类型',typeOrder],['obtain','来源',originOrder],['origin','界域',realmOrder],['quality','稀有度',['SSR','SR','N']]],
  posse:[['group','类型',['普通钥令','原初记忆']],['origin','界域',realmOrder],['owner','归属']],
  covenant:[['stat','主属性'],['obtain','获取途径']],
- orison:[['tier','品质',['普通','高级','特殊','诅咒']]],
- enemy:[['grade','阶层',['主宰','精英','眷族','空壳']],['origin','界域',realmOrder],['species','类型']],
- glossary:[['topic','类别',['属性','卡牌机制','战斗机制','战斗词条','专属机制']]],
+ orison:[['tier','品质',['普通','高级','特殊']]],
+ enemy:[['battle','战斗',['普通战','精英战','最终战']],['grade','阶层',['主宰','精英','眷族','空壳']],['origin','界域',realmOrder],['species','类型']],
+ glossary:[['topic','类别',['界域','属性','卡牌机制','战斗机制','战斗词条','专属机制']]],
  pvp_kit:[['position','定位',['守护','斗争','灵智','凶星','祝福']],['origin','界域',realmOrder],['cost','算力',duelCosts]],
  pvp_wheel:[['cost','算力',duelCosts],['quality','稀有度',['SSR','SR','R']],['origin','界域',realmOrder]],
  pvp_posse:[['origin','界域',realmOrder],['owner','归属']],
@@ -57,7 +57,7 @@ function libraryVersions(r){
  case 'covenant':return [{stat:r.role,obtain:d.acquisition_group}];
  case 'orison':return d.variants.map(v=>({tier:v.tier,variant:v}));
  case 'glossary':return [{topic:r.role}];
- case 'enemy':return [{grade:d['阶层']?.split('、'),origin:baseRealm(r),species:d['怪物类型']?.split('、')}];
+ case 'enemy':return [{battle:d.battle_types,grade:d['阶层']?.split('、'),origin:baseRealm(r),species:d['怪物类型']?.split('、')}];
  case 'pvp_kit':return [{position:r.role,origin:baseRealm(r),cost:[...new Set(d.traphase_cards.filter(c=>c.kind==='技能').map(c=>String(c.cost??c.cost_mode)))]}];
  case 'pvp_wheel':return [{cost:String(d.traphase_cards[0].cost),quality:r.rarity,origin:r.realm}];
  case 'pvp_posse':return [{origin:d.realm_label,owner:d.owner}];
@@ -88,7 +88,8 @@ function libraryRecords(t){
   const v=picked.variant,name=t==='relic'?relicName(r,v):r.name;
   const g=v.set_id&&r.details.sets.find(g=>g.id===v.set_id);
   const labels=[r.name,name,...r.aliases.filter(a=>!a.endsWith('+')),r.details.name_en,r.details.realm_label,
-   v.name_en,v.label,v.category_zh,v.group_zh,v.tier_zh,libLabel('tier',v.tier_zh),v.tier,v.rarity,v.effect,...(v.acquisition_modes||[]),
+   v.name_en,v.name_zh,v.game_id,v.enchant_id,...(v.aliases||[]),v.label,v.category_zh,v.group_zh,v.tier_zh,libLabel('tier',v.tier_zh),v.tier,v.rarity,v.effect,...(v.acquisition_modes||[]),
+   ...(v.event_sources||[]).flatMap(s=>[s.name,...s.steps]),...(v.relic_sources||[]).map(s=>s.name),
    ...(r.details.owner||[]),...(r.details.pinyin||[])];
   if(g)labels.push(g.name+'套装',g.name_en,...g.bonuses.map(b=>b.pieces+'件 '+b.effect));
   return {...r,name,picked,rarity:t==='relic'?v.rarity:r.rarity,variantText:labels.map(fold).join(' ')}
@@ -442,14 +443,20 @@ function libraryRow(r){
   label=labels.filter(Boolean).join(' · ')
  }
  if(r.type==='orison')label=chosen?version.tier:d.variants.map(t=>t.tier).join(' · ');
- if(r.type==='enemy')label=[d['阶层'],d['怪物类型']].filter(Boolean).join(' · ');
+ if(r.type==='enemy'){
+  label=[...d.battle_types,d['阶层'],d['怪物类型']].filter(Boolean).join(' · ');
+  const match=fieldMatch(r,fold(v.word));
+  const hit=d.enemy_skills.find(q=>match.endsWith('/skill-'+q.skill_id));
+  if(hit)text=hit.name+' · '+hit.effect
+ }
  if(r.type==='mode')label=spec.play;
+ if(d.realm_rules)label=d.advanced?'进阶界域':'基础界域';
  if(chosen&&version&&!pair)text=r.type==='relic'?gearText(version):version.effect;
  const body=pair?relicEffects(version,pair):`<p>${esc(text)}</p>`;
  const prefix=screen==='book'&&allBooks(v.category)&&label!==types[r.type]?types[r.type]+' · ':'';
  const name=r.name,meta=esc(prefix+label);
- return `<article class="row-card library-card ${r.type}"><a href="${route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(name)}"><div class="row-art">${art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r),30)}</div>
- <div class="row-title"><h3>${esc(name)}</h3><small>${meta}</small></div><div class="row-label">${esc(version?.name_en||d.name_en||types[r.type])}</div>
+ return `<article class="row-card library-card ${r.type}"><a href="${d.combat_forms||d.pieces?resultRoute(r):route(r)+(chosen&&version?'/'+version.id:'')}" aria-label="查看${esc(name)}"><div class="row-art">${d.realm_rules?sigil(d.base_realm):art?`<img loading="lazy" alt="" ${imageAttrs(art)}>`:icon(subjectIcon(r),30)}</div>
+ <div class="row-title"><h3>${esc(name)}</h3><small>${meta}</small></div><div class="row-label">${r.type==='enemy'?(d.enemy_skills.length?d.enemy_skills.length+' 种招式 · ':'')+num(d.map_encounters.stage_count)+' 关':esc(version?.name_en||d.name_en||types[r.type])}</div>
  ${body}${icon('right',18)}</a>${starBtn(r)}</article>`
 }
 function closePeek(){

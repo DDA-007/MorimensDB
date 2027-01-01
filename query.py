@@ -11,18 +11,20 @@ from urllib.parse import urlencode
 from atlas_maps import STAGE_FIELDS
 from equipment import read_effect
 
+from field_index import KINDS, experience
 from lookup_index import ARCHIVES, MODES, SECTIONS, SKILL_SECTIONS, TYPES, fold, source_url
 
 DB = Path(__file__).resolve().parent / "data" / "morimens.sqlite3"
 STEPS = (10, 20, 30, 40, 50, 60)
-TABLE = {"skill": "skills", "stage": "stages", "pvp_card": "pvp_cards"}
+TABLE = {"skill": "skills", "stage": "stages", "pvp_card": "pvp_cards",
+         **dict.fromkeys(KINDS, "field_entries")}
 
 
 def connect(path=DB):
     if not path.is_file():
         raise ValueError("缺少本地数据库，运行 python build.py 生成。")
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    if con.execute("pragma user_version").fetchone()[0] != 3:
+    if con.execute("pragma user_version").fetchone()[0] != 4:
         con.close()
         raise ValueError("数据库结构需要更新，请运行 python build.py。")
     con.execute("PRAGMA query_only=ON")
@@ -39,6 +41,8 @@ def stats(con):
     meta["records"] = sum(meta["counts"].values())
     meta["skills"] = dict(con.execute("SELECT section,COUNT(*) FROM skills GROUP BY section"))
     meta["pvp_cards"] = dict(con.execute("SELECT kind, COUNT(*) FROM pvp_cards GROUP BY kind"))
+    meta["field_entries"] = dict(con.execute("SELECT type, COUNT(*) FROM field_entries GROUP BY type"))
+    meta["stage_enemies"] = con.execute("SELECT COUNT(*) FROM stage_enemies").fetchone()[0]
     meta["wheel_levels"] = con.execute("SELECT COUNT(*) FROM wheel_levels").fetchone()[0]
     return meta
 
@@ -60,7 +64,25 @@ def search(con, query="", *, limit=20, offset=0, **filters):
         params.append(str(filters["cost"]).upper())
     if filters.get("realm"):
         where.append("(realm=? OR substr(realm,instr(realm,'·')+1)=?)")
-        params.extend([filters["realm"]] * 2)
+        params.extend([filters["realm"].replace("晦暝", "晦瞑")] * 2)
+    if filters.get("monster_id") is not None:
+        if kind == "enemy_skill":
+            where.append("id IN (SELECT skill_id FROM enemy_skill_owners WHERE monster_id=?)")
+        elif kind == "enemy_form":
+            where.append("id='enemy_form:'||?")
+        elif kind == "enemy":
+            where.append("id IN (SELECT record_id FROM stage_enemies WHERE monster_id=?)")
+        else:
+            where.append("id IN (SELECT stage_id FROM stage_enemies WHERE monster_id=?)")
+        params.append(filters["monster_id"])
+    if filters.get("event_id") is not None:
+        where.append("id IN (SELECT stage_id FROM stage_events WHERE event_id=?)")
+        params.append(filters["event_id"])
+    if filters.get("initial_relic"):
+        value = str(filters["initial_relic"])
+        where.append("id IN (SELECT stage_id FROM stage_initial_relics "
+                     "WHERE game_id=? OR relic_id=? OR variant_id=? OR name=?)")
+        params.extend([value]*4)
     if filters.get("enemy"):
         where.append("EXISTS (SELECT 1 FROM json_each(search_index.summary_json,'$.enemies') WHERE value=?)")
         params.append(filters["enemy"])
@@ -116,7 +138,10 @@ def record(con, key):
 def skill_summary(skill, level=None):
     doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
                                  "keywords", "max_level", "wording", "card_image", "card_image_kind",
-                                 "card_image_source", "card_image_variants", "aliases") if skill.get(k) is not None}
+                                 "card_image_source", "card_image_variants", "aliases", "flavor", "game_skill_id",
+                                 "potency_id", "potency_label", "talent_group_id", "realm_change") if skill.get(k) is not None}
+    if "talent_costs" in skill:
+        doc["talent_costs"] = [v for v in skill["talent_costs"] if level is None or v["level"] == level]
     effects = skill["effects"]
     if level is None:
         doc["effects"] = effects
@@ -154,7 +179,7 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
     if any(v is not None and v < 1 for v in (layout, step, segment, group_id, limit)) or offset < 0:
         raise ValueError("布局、步骤、分段、分支和条数从 1 开始，偏移量不能为负。")
     result = {k:row[k] for k in ("id", "name", "category", "chapter", "label", "kind", "source_url", "snapshot")}
-    result.update({k:row[k] for k in STAGE_FIELDS if k in row})
+    result.update({k:row[k] for k in (*STAGE_FIELDS, "game_snapshot", "recommended_level", "open_date") if k in row})
     if "initial_relics" in row:
         result["initial_relics"] = row["initial_relics"]
     result["position_count"] = len(row["node_list"])
@@ -199,8 +224,9 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
             return True
         names = [n.get("group_name"),n.get("segment_name"),n.get("terrain_name")]
         for o in n["options"]:
-            names.extend([o["name"],o.get("title")])
-            names.extend(e["name"] for b in o.get("battles",[]) for e in b["enemies"])
+            names.extend([o["name"], o.get("title"), *o.get("event_ids", [])])
+            names.extend(value for b in o.get("battles", []) for e in b["enemies"]
+                         for value in (e["name"], e["id"], e.get("record_id")))
         return any(fold(keyword) in fold(name) for name in names if name)
     matched = [n for n in rows if matches(n)]
     items = [dict(n) for n in matched[offset:offset+limit if limit else None]]
@@ -219,10 +245,26 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
     return result
 
 
+def event_refs(con, positions, *, branches=False):
+    """Return links in the queried stage, even when a story appears in multiple difficulties."""
+    pages = {}
+    for item in positions:
+        for option in item["options"]:
+            if "event_id" not in option:
+                continue
+            for eid in option["event_ids"] if branches else [option["event_id"]]:
+                pages.setdefault(eid, item["page"] + "&event=" + str(eid))
+    return [dict(brief(con, f"event:{eid}"), page=page) for eid, page in pages.items()]
+
+
 def stage_nodes(con, key, **filters):
     if str(key).isdigit():
         key = "stage:" + str(key)
-    return map_locations(record(con, key), **filters)
+    data = map_locations(record(con, key), **filters)
+    events = event_refs(con, data["items"])
+    if events:
+        data["events"] = events
+    return data
 
 
 def relic_sets(con, details, level):
@@ -243,9 +285,138 @@ def relic_sets(con, details, level):
     return result
 
 
+def stage_tier(row, level):
+    if level is not None and not 1 <= level <= 100:
+        raise ValueError("守密人等级为 1 至 100。")
+    return next((tier for tier in row.get("guide", {}).get("difficulties", [])
+                 if tier["minimum"] <= (level or 100) <= tier["maximum"]), None)
+
+
+def stage_enemies(row, level):
+    """Use the same battle tag, level choice and integer rounding as the in-page estimates."""
+    tier = stage_tier(row, level)
+    bases = row["tier_stats"][str(tier["stats_id"])] if tier else row.get("base_stats", [])
+    stage_level = tier["level"] if tier else row["level"]
+    result = {}
+    for mid, enemy in row.get("enemies", {}).items():
+        info = dict(enemy, id="enemy_form:"+mid)
+        if tier:
+            info.update(account_level=level or 100, stage_level=stage_level)
+        matches = [b for b in bases if b[4] == enemy["stat_type"]]
+        base = next((b for b in matches if b[0] == stage_level), matches[0] if len(matches) == 1 else None)
+        if base and enemy["hp"] is not None and enemy["attack"] is not None:
+            info["estimated_stats"] = dict(level=base[0], **{
+                k: int(base[i]*enemy[k] + 0.5) if enemy[k] is not None else None
+                for i, k in enumerate(("hp", "attack", "defense"), 1)})
+        result[mid] = info
+    return result
+
+
 def section_data(con, row, section, level=None):
     details = row.get("details", {})
     p = details.get("pve_profile", {})
+    if row["type"] == "event":
+        if section == "choices":
+            return row["choices"]
+        if section == "story":
+            return row["text"]
+        if section == "related":
+            refs = dict.fromkeys(key for c in row["choices"] for key in
+                                 ([f"event:{c['next_event']}"] if c.get("next_event") else []) +
+                                 [r["id"] for r in c.get("relics", [])])
+            return [brief(con, key) for key in refs]
+    if row["type"] == "resonance":
+        if section == "effect":
+            if level is None:
+                return row["levels"]
+            if not 1 <= level <= len(row["levels"]):
+                raise ValueError("没有此级共鸣。")
+            return row["levels"][level-1]
+        if section == "related":
+            required = dict.fromkeys(i for t in row["levels"] for i in t["prerequisites"])
+            return [brief(con, f"resonance:{i}") for i in required]
+    if row["type"] == "stage":
+        guide = row.get("guide", {})
+        if section == "events":
+            return event_refs(con, map_locations(row)["items"], branches=True)
+        if section == "resonances":
+            return [record(con, i) for i in row.get("resonance_ids", [])]
+        if section in ("guide", "rewards", "objectives", "stars"):
+            if section in ("objectives", "stars"):
+                return guide.get(section)
+            out = dict(guide if section == "guide" else guide.get("rewards", {}))
+            if level is not None and (tier := stage_tier(row, level)):
+                out.pop("difficulties", None)
+                out["selected_difficulty"] = dict(tier, account_level=level)
+            elif section == "rewards" and guide.get("difficulties"):
+                out["difficulties"] = guide["difficulties"]
+            if section == "rewards" and "first_clear_multiplier" in guide:
+                out["first_clear_multiplier"] = guide["first_clear_multiplier"]
+            return out or None
+    if section == "related" and row["type"] in KINDS:
+        return [brief(con, key) for key in row["owner_ids"]]
+    if section in ("skills", "enemy_skills"):
+        if row["type"] == "enemy_form":
+            return [brief(con, f"enemy_skill:{i}") for i in row["skill_ids"]]
+        if row["type"] == "enemy":
+            return [dict(q, id=f"enemy_skill:{q['skill_id']}") for q in details["enemy_skills"]]
+    if section == "combat_forms":
+        if row["type"] == "enemy_skill":
+            return [brief(con, f"enemy_form:{mid}") for mid in row["monster_ids"]]
+        if "combat_forms" in details:
+            return [dict(f, id=f"enemy_form:{f['monster_id']}") for f in details["combat_forms"]]
+    if section == "effect" and row["type"] == "enemy_skill":
+        return row
+    if section == "story":
+        if row["type"] == "story":
+            return row["text"]
+        if row["type"] == "relic":
+            return [dict(variant_id=v["id"], game_id=v["game_id"], name=v["name_zh"], story=v["story"])
+                    for v in details["variants"] if v.get("story")] or None
+        return details.get("story") or row.get("story")
+    if section in ("stories", "pieces") and section in details:
+        kind, field = ("story", "story_id") if section == "stories" else ("covenant_piece", "item_id")
+        return [dict(entry, id=f"{kind}:{entry[field]}") for entry in details[section]]
+    if section == "outfits" and "illustration" in details:
+        return [dict(name="初始外观", illustration=details["illustration"], card_image=row["image"]["path"]),
+                *details.get("outfits", [])]
+    if section == "recommended_covenants" and "recommended_covenants" in details:
+        return [brief(con, key) for key in details["recommended_covenants"]]
+    if section in ("farm_stages", "arena"):
+        return details.get(section)
+    if section in ("seasons", "ranks", "training"):
+        arena = details.get("arena", {})
+        if section == "seasons" and details.get("season_mode"):
+            rows = record(con, "mode:traphase")["details"]["arena"]["seasons"]
+            return [s for s in rows if s.get("mode") == details["season_mode"]]
+        return arena.get(section)
+    if section == "enemies" and row["type"] == "stage":
+        return stage_enemies(row, level)
+    if section == "experience":
+        return experience(details.get("experience") or p.get("progression", {}).get("experience"), level)
+    if section == "realm_rules":
+        if details.get("realm_id"):
+            return record(con, details["realm_id"])["details"]["realm_rules"]
+        if "realm_change" in row:
+            return {side: dict(ref, rules=record(con, ref["id"])["details"]["realm_rules"])
+                    for side, ref in row["realm_change"].items()}
+        return details.get("realm_rules")
+    if section in ("potencies", "deepening", "affinity", "milestones"):
+        if section == "deepening":
+            steps = [t for t in p.get("potencies", []) if t["kind"] == "人格深化"]
+        else:
+            steps = p.get("potencies") if section == "potencies" else p.get("progression", {}).get(section)
+        if not steps or level is None:
+            return steps
+        key = {"potencies": "position", "deepening": "rank"}.get(section, "level")
+        selected = next((t for t in steps if t[key] == level), None)
+        if not selected:
+            raise ValueError("没有该阶段的成长记录。")
+        if section == "affinity":
+            return dict(selected, cumulative=sum(t["required"] for t in steps if t["level"] <= level))
+        if section in ("potencies", "deepening") and "skill_id" in selected:
+            return dict(selected, skill=brief(con, selected["skill_id"]))
+        return selected
     if section == "pvp":
         if row["type"].startswith("pvp_"):
             return [row]
@@ -274,10 +445,16 @@ def section_data(con, row, section, level=None):
     if section == "materials":
         return p.get("progression") or details.get("materials")
     if section == "related":
+        if row.get("realm_change"):
+            return [brief(con, t["id"]) for t in row["realm_change"].values()]
         return [brief(con, key) for key in row.get("related_ids", [])]
     if section == "profile":
-        return details.get("bio")
+        if "bio" in details:
+            return dict(details["bio"], introduction=details.get("introduction"), chapter=details.get("chapter"))
+        return None
     if section == "forms":
+        if row.get("form_effects"):
+            return row["form_effects"]
         if level is not None and details.get("forms"):
             return [dict(name=alt["name_zh"], groups=[
                 dict(name=g["title_zh"], intro=g.get("intro_zh",""),
@@ -310,7 +487,8 @@ def section_data(con, row, section, level=None):
         return relic_sets(con, details, level)
     if section in ("effect", "variants") and row["type"] in ("relic", "posse"):
         keys = ("id", "label", "name_zh", "category_zh", "tier_zh", "group_zh", "set_id",
-                "set_points", "upgrade_to", "upgraded_from", "acquisition_modes", "initial_stage_count")
+                "set_points", "upgrade_to", "upgraded_from", "acquisition_modes", "initial_stage_count",
+                "game_id", "stage_count", "unlock_level", "max_count", "event_sources", "relic_sources", "grants")
         variants = [dict({k:v[k] for k in keys if k in v}, **read_effect(v, level))
                     for v in details.get("variants", [])]
         if section == "variants":
@@ -350,6 +528,11 @@ def section_data(con, row, section, level=None):
         return skill_summary(row, level)
     if section in ("enhancement", "effect") and row["type"] == "wheel":
         wheel = details["enhancement"]
+        if wheel.get("upgradable") is False:
+            if level not in (None, 0):
+                raise ValueError("这枚纪念命轮没有强化档位。")
+            return dict(wheel["levels"][0], main_stat_name=details["main_stat"],
+                        classification=details["classification_zh"], upgradable=False)
         if level is not None:
             if not 0 <= level <= 15:
                 raise ValueError("命轮等级范围为 0 至 15，对应 E0 至 E3+12。")
@@ -366,7 +549,7 @@ def get(con, key, section=None, level=None):
         return None
     if level is not None and not section:
         section = {"skill": "effect", "wheel": "enhancement", "character": "stats",
-                   "posse":"effect", "relic":"effect"}.get(row["type"])
+                   "posse":"effect", "relic":"effect", "resonance":"effect"}.get(row["type"])
         if not section:
             raise ValueError("本条目没有等级选项。")
     if not section:
@@ -374,6 +557,14 @@ def get(con, key, section=None, level=None):
     result = dict(id=key, type=row["type"], name=row["name"], section=section,
                   mode_scope=row.get("mode_scope", "unknown"), source_url=source_url(row),
                   data=section_data(con, row, section, level))
+    if section in ("stories", "story", "potencies", "deepening", "realm_rules", "outfits", "affinity", "arena", "seasons",
+                   "training", "ranks", "experience", "milestones", "combat_forms", "enemy_skills",
+                   "pieces", "farm_stages", "recommended_covenants") or row["type"] == "enemy" and section == "skills":
+        game = next((s for s in row.get("sources", []) if s.get("source_kind") == "game_data"), {})
+        if game:
+            result.update(source_url=game["url"], snapshot=game["snapshot"])
+    if row["type"] == "stage" and row.get("game_snapshot"):
+        result["game_snapshot"] = row["game_snapshot"]
     if section == "pvp" and result["data"]:
         result.update(mode_scope="pvp", source_url=source_url(result["data"][0]))
     if section == "animation" and result["data"]:
@@ -391,6 +582,8 @@ def get(con, key, section=None, level=None):
         result["note"] = "按地图中的完整同名敌人关联，每关计一次。包含候选遭遇，排除测试关。"
     if result["data"] is None:
         result["note"] = "本条目没有这一部分数据。"
+        if section == "experience" and row.get("details", {}).get("enhancement", {}).get("upgradable") is False:
+            result["note"] = "纪念命轮没有升级路径。"
     return result
 
 
@@ -434,6 +627,9 @@ def main(argv=None):
     parser.add_argument("--difficulty", help="难度或危险等级，如 困难、SSS、癫狂、12")
     parser.add_argument("--series", help="关卡组，如 轮转间隙、月沼之镜、幻梦深潜")
     parser.add_argument("--zone", help="无光之境界域路线，如 深海之遗")
+    parser.add_argument("--monster-id", type=int, help="按战斗配置编号查关卡，配合 --type enemy_skill 查招式")
+    parser.add_argument("--event-id", type=int, help="按事件编号查出入口或后续分支所在的关卡")
+    parser.add_argument("--initial-relic", help="按初始造物完整名称、游戏编号、档案或版本 ID 查关卡")
     parser.add_argument("--enemy", help="按完整敌人名称筛选关卡，保留「」等符号")
     for key, desc in {"stage-number":"关号", "period":"融灾期数", "wave":"禁区或波次", "style":"日常风格",
                       "floor":"层数", "variant":"轮转版本"}.items():
@@ -442,7 +638,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, help="默认搜索 20 条，指定关卡读取节点时默认全部")
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--section", choices=SECTIONS)
-    parser.add_argument("--level", type=int, help="角色等级快照、技能等级、命轮强化序号或造物及钥令的守密人等级")
+    parser.add_argument("--level", type=int, help="角色等级快照、技能等级、命轮强化序号、守密人等级、经验目标或成长阶段")
     for key, desc in (("layout","布局序号"),("x","横坐标"),("y","纵坐标"),("step","步骤"),
                       ("segment","分支段号"),("group-id","分支编号")):
         parser.add_argument("--"+key, type=int, help="按"+desc+"查关卡节点，配合 --id 使用")
@@ -458,7 +654,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if (args.limit is not None and not 1 <= args.limit <= 250) or args.offset < 0:
         parser.error("limit 应在 1 至 250 之间，offset 不能为负数。")
-    filters = {k: getattr(args, k) for k in ("type", "realm", "rarity", "role", "mode_scope", "category", "enemy", "cost",
+    filters = {k: getattr(args, k) for k in ("type", "realm", "rarity", "role", "mode_scope", "category", "enemy", "monster_id", "initial_relic", "event_id", "cost",
                                             "chapter", *STAGE_FIELDS)}
     if (args.id or args.stats) and (args.query or any(v is not None for v in filters.values())):
         parser.error("--id 或 --stats 不能同时用于关键字搜索。")

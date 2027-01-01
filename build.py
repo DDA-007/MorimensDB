@@ -13,6 +13,7 @@ import tempfile
 from urllib.parse import urlsplit
 from atlas_maps import attach_encounters, build_atlas, stage_document
 from equipment import browser_values
+from field_index import field_entries
 from lookup_index import create_search_index
 from traphase import card_index
 
@@ -166,13 +167,13 @@ def validate_reader_links(cat):
     for row in cat["records"]:
         d, key = row["details"], row["id"]
         p = d.get("pve_profile", {})
-        for section in ("cards", "exalts", "derived_cards", "enlightens", "traphase_cards", "traphase_derived"):
+        for section in ("cards", "exalts", "derived_cards", "enlightens", "deepening_skills", "traphase_cards", "traphase_derived"):
             cards = (d if section.startswith("traphase_") else p).get(section, [])
             for q in cards:
                 path = q.get("card_image")
                 if not path and not d.get("card_image") and not q.get("card_image_kind"):
                     continue
-                if section == "enlightens" and q.get("slot") != "OverExalt" and not path:
+                if section in ("enlightens", "deepening_skills") and q.get("slot") != "OverExalt" and not path:
                     continue
                 if not isinstance(path, str) or not IMAGE_RE.fullmatch(path) or ".." in path:
                     raise ValueError(f"{key}: invalid {section} card image")
@@ -236,8 +237,8 @@ def iter_skills(cat):
         detail = row["details"]
         owner = dict(character_id=row["id"], character_name=row["name"])
         profile = detail.get("pve_profile", {})
-        for group in ("cards", "exalts", "derived_cards", "talents", "enlightens"):
-            for pos, q in enumerate(profile.get(group, []), 1):
+        for group in ("cards", "exalts", "derived_cards", "talents", "enlightens", "deepening_skills"):
+            for pos, q in enumerate(profile.get(group, ()), 1):
                 yield dict(q, **owner, section=group, position=pos)
         for alt in detail.get("forms", {}).get("alternatives", []):
             ref = next((s["url"] for s in row["sources"] if "/records/awakeners/" in s["url"]),
@@ -250,12 +251,12 @@ def iter_skills(cat):
                                source_url=q.get("source_url",ref), position=pos)
 
 
-def save_sqlite(path, cat, atlas, skills, pvp_cards):
+def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
     con = sqlite3.connect(path)
     try:
         con.executescript("""
         PRAGMA foreign_keys=ON;
-        PRAGMA user_version=3;
+        PRAGMA user_version=4;
         CREATE TABLE metadata(key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
         CREATE TABLE records(
           id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
@@ -299,6 +300,36 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards):
           SELECT p.id AS card_id, p.skill_id, link.value AS record_id, p.name,
                  json_extract(p.record_json,'$.slot') AS slot
           FROM pvp_cards p, json_each(p.record_json,'$.owner_ids') link;
+        CREATE TABLE field_entries(
+          id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, game_id INTEGER NOT NULL,
+          name TEXT NOT NULL, record_json TEXT NOT NULL, UNIQUE(type, game_id)
+        );
+        CREATE VIEW enemy_forms AS
+          SELECT game_id AS monster_id, json_extract(record_json,'$.owner_ids[0]') AS record_id, name,
+                 json_extract(record_json,'$.battle') AS battle, json_extract(record_json,'$.stage_count') AS stage_count,
+                 json_extract(record_json,'$.opening') AS opening, json_extract(record_json,'$.cycle') AS cycle,
+                 json_extract(record_json,'$.alternate') AS alternate, json_extract(record_json,'$.skill_ids') AS skill_ids
+          FROM field_entries WHERE type='enemy_form';
+        CREATE VIEW enemy_skill_owners AS
+          SELECT f.id AS skill_id, f.game_id, f.name, json_extract(link.value,'$.record_id') AS record_id,
+                 json_extract(link.value,'$.monster_id') AS monster_id, json_extract(link.value,'$.page') AS page
+          FROM field_entries f, json_each(f.record_json,'$.forms') link WHERE f.type='enemy_skill';
+        CREATE VIEW character_stories AS
+          SELECT id, game_id AS story_id, json_extract(record_json,'$.owner_ids[0]') AS character_id,
+                 json_extract(record_json,'$.title') AS title, json_extract(record_json,'$.text') AS text,
+                 json_extract(record_json,'$.unlock') AS unlock, json_extract(record_json,'$.page') AS page
+          FROM field_entries WHERE type='story';
+        CREATE VIEW covenant_pieces AS
+          SELECT id, game_id AS item_id, json_extract(record_json,'$.owner_ids[0]') AS covenant_id, name,
+                 json_extract(record_json,'$.slot') AS slot, json_extract(record_json,'$.attributes') AS attributes,
+                 json_extract(record_json,'$.image') AS image, json_extract(record_json,'$.story') AS story
+          FROM field_entries WHERE type='covenant_piece';
+        CREATE VIEW resonance_levels AS
+          SELECT r.id, r.game_id, r.name, json_extract(r.record_json,'$.group_id') AS group_id,
+                 json_extract(r.record_json,'$.category') AS chapter, json_extract(l.value,'$.level') AS level,
+                 json_extract(l.value,'$.cost') AS cost, json_extract(l.value,'$.prerequisites') AS prerequisites,
+                 json_extract(l.value,'$.effect') AS effect, json_extract(l.value,'$.story') AS story
+          FROM field_entries r, json_each(r.record_json,'$.levels') l WHERE r.type='resonance';
         CREATE VIEW card_faces AS
           SELECT character_id, id AS card_id, section, position, name,
                  json_extract(record_json,'$.card_image') AS image,
@@ -317,6 +348,7 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards):
                  json_extract(v.value,'$.rarity') AS rarity, json_extract(r.details_json,'$.realm_label') AS realm,
                  json_extract(v.value,'$.acquisition_modes') AS acquisition_modes,
                  json_extract(v.value,'$.initial_stage_count') AS initial_stage_count,
+                 json_extract(v.value,'$.game_id') AS game_id, json_extract(v.value,'$.stage_count') AS stage_count,
                  json_extract(v.value,'$.effect') AS effect
           FROM records r, json_each(r.details_json,'$.variants') v WHERE r.type='relic';
         CREATE VIEW relic_set_members AS
@@ -344,6 +376,33 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards):
           category TEXT NOT NULL, chapter TEXT, label TEXT, level INTEGER, kind TEXT NOT NULL,
           enemies TEXT NOT NULL, record_json TEXT NOT NULL
         );
+        CREATE VIEW stage_stars AS
+          SELECT s.id AS stage_id, s.name, t.key+1 AS stars, json_extract(t.value,'$.task_id') AS task_id,
+                 json_extract(t.value,'$.turns') AS turns, json_extract(t.value,'$.name') AS description
+          FROM stages s, json_each(s.record_json,'$.guide.stars') t;
+        CREATE TABLE stage_events(
+          stage_id TEXT NOT NULL REFERENCES stages(id), event_id INTEGER NOT NULL,
+          PRIMARY KEY(stage_id, event_id)
+        );
+        CREATE INDEX event_stages ON stage_events(event_id,stage_id);
+        CREATE VIEW event_choices AS
+          SELECT e.game_id AS event_id, e.name, c.key+1 AS choice_number,
+                 json_extract(c.value,'$.label') AS label, json_extract(c.value,'$.effect') AS effect,
+                 json_extract(c.value,'$.visible_when') AS visible_when,
+                 json_extract(c.value,'$.condition') AS condition,
+                 json_extract(c.value,'$.next_event') AS next_event, c.value AS choice_json
+          FROM field_entries e, json_each(e.record_json,'$.choices') c WHERE e.type='event';
+        CREATE TABLE stage_enemies(
+          stage_id TEXT NOT NULL REFERENCES stages(id), monster_id INTEGER NOT NULL, record_id TEXT REFERENCES records(id),
+          PRIMARY KEY(stage_id, monster_id)
+        );
+        CREATE INDEX monster_stages ON stage_enemies(monster_id,stage_id);
+        CREATE TABLE stage_initial_relics(
+          stage_id TEXT NOT NULL REFERENCES stages(id), position INTEGER NOT NULL, game_id INTEGER NOT NULL,
+          relic_id TEXT NOT NULL REFERENCES records(id), variant_id TEXT NOT NULL, name TEXT NOT NULL,
+          PRIMARY KEY(stage_id, position)
+        );
+        CREATE INDEX relic_stages ON stage_initial_relics(game_id,stage_id);
         CREATE INDEX stage_chapter ON stages(category,chapter,kind);
         CREATE INDEX stage_name ON stages(name);
         CREATE TABLE layouts(id INTEGER PRIMARY KEY, cells_json TEXT NOT NULL, walls_json TEXT NOT NULL);
@@ -359,10 +418,12 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards):
                  json_extract(n.value,'$.step') AS step, json_extract(n.value,'$.segment') AS segment,
                  json_extract(n.value,'$.group_id') AS group_id, json_extract(n.value,'$.group_name') AS group_name,
                  json_extract(n.value,'$.random_branch') AS random_branch,
+                 json_extract(n.value,'$.random_node_id') AS random_node_id,
                  json_array_length(n.value,'$.options') AS option_count,
                  o.key + 1 AS option_number, json_extract(o.value,'$.node_id') AS node_id,
                  json_extract(o.value,'$.type_id') AS type_id, json_extract(o.value,'$.name') AS name,
                  json_extract(o.value,'$.title') AS title, json_extract(o.value,'$.description') AS description,
+                 json_extract(o.value,'$.event_id') AS event_id, json_extract(o.value,'$.event_ids') AS event_ids,
                  json_extract(o.value,'$.battles') AS battles_json
           FROM stages AS s, json_each(s.record_json, '$.node_list') AS n, json_each(n.value, '$.options') AS o;
         """)
@@ -396,6 +457,8 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards):
             con.executemany("INSERT INTO pvp_cards VALUES (?,?,?,?,?,?,?,?,?,?)", (
                 (q["id"], q["skill_id"], q["kind"], q["name"], q["cost"], q["cost_unit"],
                  q["count"], q["effect"], q["card_image"], dumps(q)) for q in pvp_cards))
+            con.executemany("INSERT INTO field_entries VALUES (?,?,?,?,?)", (
+                (entry["id"], entry["type"], entry["game_id"], entry["name"], dumps(entry)) for entry in entries))
             con.execute("INSERT INTO metadata VALUES (?,?)", ("maps", dumps(atlas["meta"])))
             con.executemany("INSERT INTO layouts VALUES (?,?,?)", (
                 (int(key), dumps(v["cells"]), dumps(v["walls"])) for key, v in atlas["layouts"].items()))
@@ -409,8 +472,15 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards):
                         stage["label"], stage["level"], stage["kind"], " ".join(enemy_names), body))
                     con.executemany("INSERT INTO stage_layouts VALUES (?,?)", (
                         (doc["id"], mid) for mid in dict.fromkeys(stage.get("layouts", []))))
+                    con.executemany("INSERT INTO stage_events VALUES (?,?)", (
+                        (doc["id"], eid) for eid in stage.get("event_ids", [])))
+                    con.executemany("INSERT INTO stage_enemies VALUES (?,?,?)", (
+                        (doc["id"], mid, atlas["enemies"][str(mid)].get("record_id")) for mid in stage["enemy_ids"]))
+                    con.executemany("INSERT INTO stage_initial_relics VALUES (?,?,?,?,?,?)", (
+                        (doc["id"], pos, item["game_id"], item["id"], item["variant_id"], item["name"])
+                        for pos, item in enumerate(stage.get("initial_relics", []), 1)))
                     out.write(body + "\n")
-            create_search_index(con, cat, skills, atlas, pvp_cards)
+            create_search_index(con, cat, skills, atlas, pvp_cards, entries)
         if con.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise RuntimeError("SQLite integrity_check failed")
         if con.execute("PRAGMA foreign_key_check").fetchone():
@@ -437,6 +507,7 @@ def build(source=DATA/"catalog.json", output=DATA):
         attach_encounters(cat, atlas)
     skills = list(iter_skills(cat))
     pvp_cards = card_index(cat)
+    entries = field_entries(cat, atlas)
     if bundled and source == DATA / "catalog.json":
         check_card_art(cat, skills, pvp_cards)
     output.mkdir(parents=True, exist_ok=True)
@@ -460,16 +531,20 @@ def build(source=DATA/"catalog.json", output=DATA):
         with (tmp/"pvp_cards.jsonl").open("w", encoding="utf-8", newline="\n") as out:
             for card in pvp_cards:
                 out.write(dumps(card) + "\n")
-        save_sqlite(tmp/"morimens.sqlite3", cat, atlas, skills, pvp_cards)
+        with (tmp/"field_entries.jsonl").open("w", encoding="utf-8", newline="\n") as out:
+            for entry in entries:
+                out.write(dumps(entry) + "\n")
+        save_sqlite(tmp/"morimens.sqlite3", cat, atlas, skills, pvp_cards, entries)
         if bundled:
             (tmp/"catalog.json").replace(output/"catalog.json")
         for name in ("morimens.sqlite3", "records.jsonl", "catalog.js", "maps.js", "maps.json",
-                     "skills.jsonl", "pvp_cards.jsonl", "stages.jsonl"):
+                     "skills.jsonl", "pvp_cards.jsonl", "field_entries.jsonl", "stages.jsonl"):
             (tmp/name).replace(output/name)
     return {"records": len(cat["records"]), "counts": dict(Counter(x["type"] for x in cat["records"])),
             "mode_counts": dict(Counter(x.get("mode_scope","unknown") for x in cat["records"])),
             "skills": len(skills), "pvp_cards": len(pvp_cards), "stages": len(atlas["stages"]), "layouts": len(atlas["layouts"]),
             "node_positions": atlas["meta"]["node_positions"],
+            "field_entries": dict(Counter(e["type"] for e in entries)),
             "unresolved_related_ids": unresolved}
 
 

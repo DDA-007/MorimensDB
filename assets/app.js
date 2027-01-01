@@ -9,8 +9,9 @@ const browseY=new Map(),detailContexts=new Map();
 for(const r of records){
  const d=r.details,p=d.pve_profile;
  const pieces=[r.name,...r.aliases,d.name_en,...r.related_ids.filter(id=>/^(character|posse|relic|wheel):/.test(id)).flatMap(id=>{const item=lookup(id);return item?[item.name,...item.aliases]:[]}),...(d.pinyin||[]),r.realm,r.rarity,r.role,d.main_stat,d.availability,r.summary,...(d.owner||[]),...(d.traits||[]),...(d.search_tags||[]),d.game_id];
+ pieces.push(...fieldWords(r));
  if(d.sprite_viewer)pieces.push(...(d.sprite_viewer.actions||[]),...(d.sprite_viewer.alternate?.actions||[]),...(d.local_video||[]).map(v=>v.label));
- if(p)for(const g of ['cards','exalts','derived_cards','talents','enlightens'])for(const q of p[g])pieces.push(q.name_zh,q.name_en,...(q.aliases||[]),q.description,...(q.keywords||[]).map(k=>k.label));
+ if(p)for(const g of ['cards','exalts','derived_cards','talents','enlightens','deepening_skills'])for(const q of p[g])pieces.push(q.name_zh,q.name_en,q.game_skill_id,q.potency_id,q.talent_group_id,...(q.aliases||[]),q.description,...(q.keywords||[]).map(k=>k.label));
  if(d.forms)for(const f of d.forms.alternatives)for(const g of [...f.skillGroups,...f.upgradeGroups])for(const q of g.entries)pieces.push(f.name_zh,f.name,q.name_zh,q.name_en,q.title,q.description);
  for(const card of duelCards(r))pieces.push(...duelWords(card));
  if(isDuel(r.type))pieces.push('相位对弈',d.topic,...(d.owner_ids||[]).map(id=>lookup(id)?.name));
@@ -32,7 +33,7 @@ function nav(){
  $('#utilities').innerHTML=`<a href="#star" aria-label="我的收藏" title="我的收藏" ${current==='star'?'aria-current="page"':''}>${icon('star',19)}<span>我的收藏</span></a><i></i><button data-action="info" title="图鉴指南" aria-label="图鉴指南">${icon('info',20)}</button>`;
 }
 function hero(type,word,placeholder){
- return `<div class="hero"><div>${labelLine(subtitles[type])}<div class="title-row"><h1>${types[type]}${['character','wheel'].includes(type)?'图鉴':''}</h1><span class="count" id="count" aria-live="polite"></span>${type==='character'&&movieReel.length?btn('reel','演出集','play','reel-open'):''}</div></div><div class="search-box">${icon('search',21)}<input id="search" type="search" aria-label="搜索${types[type]}" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" value="${esc(word)}"><button id="clear" data-action="clear" aria-label="清空搜索" ${word?'':'hidden'}>${icon('clear')}</button><kbd ${word?'hidden':''}>/</kbd></div></div>`
+ return `<div class="hero"><div>${labelLine(subtitles[type])}<div class="title-row"><h1>${types[type]}${['character','wheel'].includes(type)?'图鉴':''}</h1><span class="count" id="count" aria-live="polite"></span>${type==='character'&&movieReel.length?btn('reel','演出集','play','reel-open'):type==='pvp'?btn('arena','对弈手册','book','reel-open'):''}</div></div><div class="search-box">${icon('search',21)}<input id="search" type="search" aria-label="搜索${types[type]}" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" value="${esc(word)}"><button id="clear" data-action="clear" aria-label="清空搜索" ${word?'':'hidden'}>${icon('clear')}</button><kbd ${word?'hidden':''}>/</kbd></div></div>`
 }
 function renderBrowse(t){
  const v=browses[t];
@@ -52,7 +53,7 @@ function renderFilters(){
  const typNav=`<div class="facet-row">${navs.map(s=>facet('category',s,types[s]||(s?'其他':'全部'),t==='book'?icon(s||'all',16):'')).join('')}</div>`;
  if(t==='book'){
   $('#filters').innerHTML=isDirectory(v)?libraryDirectory():typNav+libraryBar(v);
-  $('#search').placeholder=({relic:'搜索造物名称、类型或效果',posse:'搜索钥令名称、归属角色或效果',enemy:'搜索怪物名称或类型'})[v.category]||'搜索名称、角色或效果';
+  $('#search').placeholder=({relic:'搜索造物名称、类型或效果',posse:'搜索钥令名称、归属角色或效果',enemy:'搜索怪物、招式或意图',covenant:'搜索密契、部位或属性'})[v.category]||'搜索名称、角色或效果';
   return
  }
  const group=(id,label,options)=>choice(id,label,[['',label],...options],v[id]);
@@ -81,15 +82,18 @@ function filtered(t){
 function resultRoute(r){
  if(isDuel(r.type))return duelHref(r,duelMatch(r,browses[screen]?.word||''));
  const base=route(r),alt=r.details.forms?.alternatives[0],word=fold(browses[screen]?.word);
+ const hit=fieldMatch(r,word);
+ if(hit)return hit;
  if(r.picked)return base+'/'+r.picked.variant.id;
  if(screen==='book'&&Object.values(browses.book.parts).some(Boolean)){
   const variant=selectedVersion(r,browses.book.parts)?.variant;
   if(variant)return base+'/'+variant.id
  }
+ if(word&&r.type==='character'&&['talents','enlightens','deepening_skills'].some(key=>pve(r)[key].some(q=>fold(q.name_zh)===word)))return base+'/talents';
  if(!word||!alt)return base;
  const matches=s=>fold(s).includes(word);
  if(word==='诞临'||matches(alt.name_zh)&&!matches(r.name)||matches(alt.name)&&!matches(r.details.name_en))return base+'/theophany';
- if(['cards','exalts','derived_cards','enlightens','talents'].some(key=>
+ if(['cards','exalts','derived_cards','enlightens','deepening_skills','talents'].some(key=>
   r.details.pve_profile[key].some(q=>matches(q.name_zh)||matches(q.name_en)||q.aliases?.some(matches))))return base;
  const groupMatch=g=>g.entries.some(q=>matches(q.name_zh)||matches(q.name_en));
  if(alt.skillGroups.some(groupMatch))return base+'/theophany';
@@ -134,6 +138,9 @@ function navigate(){
  disposeMoviePreview();
  active=lookup(t+':'+segment)||null;
  if(t==='map')active=null;
+ if(!active?.details.realm_rules)realmReturn=null;
+ else if(prev?.type==='character')realmReturn={name:prev.name,href:route(prev)+'/'+(form?'theophany/':'')+currentTab};
+ else if(!prev?.details.realm_rules)realmReturn=null;
  if(!prev&&collections.includes(oldScreen))browseY.set(oldScreen,window.scrollY);
  if(!prev&&active){context=oldScreen;lastY=window.scrollY}
  screen=active?t:(t==='map'||collections.includes(t)?t:archiveOf(t));
@@ -170,6 +177,7 @@ function navigate(){
  else if(screen==='map')renderMap(parts[1]);
  else renderBrowse(screen);
  window.scrollTo(0,prev&&!active&&screen===context?lastY:0);
+ fieldFocus();
  if(active&&isDuel(t)&&/^skill-\d+$/.test(parts[2]))jumpDuel(parts[2].slice(6),false);
  routeKey=location.hash;
 }
@@ -194,6 +202,7 @@ document.addEventListener('click',event=>{
  const d=el.dataset,a=d.action;
  if(d.star){starChange(d.star);return}
  if(a==='info'){info();return}
+ if(a==='arena'){openArenaGuide();return}
  if(a==='reel'||d.reel!=null){openReel(Number(d.reel||0));return}
  if(a==='close'){closePopup();return}
  if(a==='top'){window.scrollTo({top:0,behavior:'smooth'});return}
@@ -224,6 +233,10 @@ document.addEventListener('change',event=>{
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
  if(modal.open){
+  if(modal.classList.contains('art-gallery')&&['ArrowLeft','ArrowRight'].includes(e.key)){
+   const nav=$$('.gallery-step',modal);
+   if(nav.length){e.preventDefault();nav[e.key==='ArrowLeft'?0:1].click()}
+  }
   if(modal.classList.contains('face-view')&&['ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault();$('.face-pager button:'+(e.key==='ArrowLeft'?'first':'last')+'-child',modal)?.click()
   }

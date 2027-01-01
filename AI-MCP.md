@@ -37,15 +37,31 @@ python query.py --id stage:129163 --segment 3 --group-id 129137 --step 1
 
 前三条依次返回 `stage:7838`、`stage:74976`、`stage:23656`。融灾使用 `--difficulty 癫狂`。当前快照共 45 关，包含第 68、69 期的原名记录。兼容参数 `--difficulty G` 只筛选原编号为 G1 至 G5 的 35 关。`--wave 1` 到 `--wave 5` 对应五个禁区。`--enemy` 要求敌人的完整名称，含书名标记，默认排除测试关。只知道部分名字时用普通关键词搜索，再用 `--node` 定位关内节点。
 
+### 查事件与分支
+
+```bash
+python query.py --id stage:156444 --layout 1 --x 12 --y 3
+python query.py --id stage:156444 --section events
+python query.py --id event:151115 --section choices
+python query.py --id event:151241 --section related
+python query.py --type stage --event-id 151241
+python query.py "名家打字机" --type event
+python query.py --id stage:129163 --segment 3 --group-id 129137 --step 3
+```
+
+- 3,351 个关卡引用了 1,608 条事件记录，包括后续剧情。事件入口与分支可能同名，按编号区分。`morimens_search` 的 `event_id` 可反查出现该事件的关卡。在 `morimens_stage_nodes` 中用 `keyword` 搜索入口名或事件编号。
+- 读取 `event:151115` 的 `choices`，选择「一同祷告」后沿 `next_event` 读取 `event:151241`。`story` 提供事件正文，`choices` 提供各个选项的名称、效果、显示条件 `visible_when`、选择条件 `condition` 与补充效果 `notes`。同一 `index` 可能因条件不同产生多条记录。`relics` 仅链接已知具体版本的造物，随机掉落按描述理解。
+- 造物的 `variants[].event_sources` 给出来源事件与选择路径 `steps`，`relic_sources` 和 `grants` 表明造物间的授予关系与回合。网页的关卡 JSON 包含本关的 `events`，离线数据库用 `stage_events` 关联关卡与事件，用 `event_choices` 读取选项。
+
 ### 阅读节点
 
 - 关卡文件的 `node_list` 逐位置列出中文节点。网页导出还带 `selection`，其中包含当前选点的坐标或步骤、候选内容和回到该位置的相对页面地址。命令行的节点查询及 MCP 的 `morimens_stage_nodes` 直接返回 `items`。
 - `kind=hex` 使用 `layout` 布局序号，从 1 开始。`layout_id` 为原始编号。不要根据 JSON 对象键的排序推断布局顺序。横坐标 `x` 从 1 到 13 向右递增，纵坐标 `y` 从 1 到 8 向上递增，奇数行右移半格。未指定布局时，同一坐标会逐布局返回。
 - 六边格查坐标时会区分 `node`、`wall`、`unmarked`。`adjacent` 只列几何相邻格。空白格没有明确的可通行标记。门锁、单行密道、隧道方向和进入条件需要另行核实。六边格位置在数组中的顺序不代表行走顺序。
-- `kind=chain` 的 `step` 从 1 开始按顺序读取。`kind=branch` 先按 `segment` 分段，再按 `group_id` 选组，`step` 为组内顺序。`random_branch=true` 表示该段存在随机分支。不要把不同组串成一条必经路线。
-- 每个位置的 `options` 包含节点名 `name`、类型 `type_id`、说明 `description`，有数据时含 `node_id`、事件名 `title` 和 `battles`。同格多个选项或多场候选战斗需要分别列出。相同记录按来源顺序保留，无法从重复次数推断实际概率。只标「事件」的格子没有具体剧情。列车指令节点沿用所在组的名称，如「一阶段开启共鸣」。
+- `kind=chain` 的 `step` 从 1 开始按顺序读取。`kind=branch` 先按 `segment` 分段，再按 `group_id` 选组，`step` 为组内顺序。`random_branch=true` 表示该段存在随机分支。不要把不同组串成一条必经路线。`random_node_id` 标明组内随机节点的原始编号，其 `options` 按顺序展开可选战斗或事件。
+- 每个位置的 `options` 包含节点名 `name`、类型 `type_id`、说明 `description`，有数据时含 `node_id`、事件名 `title` 和 `battles`。同格多个选项或多场候选战斗需要分别列出。相同记录按来源顺序保留，无法从重复次数推断实际概率。事件节点的 `event_id` 是入口编号，`event_ids` 列出该入口与后续分支。列车指令节点沿用所在组的名称，如「一阶段开启共鸣」。
 - 战斗中的 `enemies` 是同一队敌人，每个敌人的 `position` 是来源站位编码，可能为负数。它与地图的 `x,y` 分属两套坐标。只依据已有内容解释，不把缺少数据的数值当 0。
-- 当前快照含 5,439 条关卡记录、77,759 个位置、84,730 条候选。网页隐藏 10 条 `series=测试` 的记录。没有网页入口的测试关可通过 AI 文件查询。
+- 网页与 AI 均含 5,132 关、73,498 个位置、81,511 条候选。已排除测试、未开放及未来关卡。关卡的 `snapshot` 是地图底表日期，`game_snapshot` 是战斗数据和开放范围的校订日期。
 
 可直接给 AI 这段要求。
 
@@ -71,12 +87,12 @@ python query.py --id enemy:300c-32-34-300d --section map_encounters
 
 | 需要的内容 | 选择的 `section` |
 | --- | --- |
-| 常规战斗 | `cards`、`exalts`、`derived_cards`，或用 `skills` 一起读取。`talents` 与 `enlightens` 单独查，`forms` 含诞临权能和强化。 |
+| 常规战斗 | `cards`、`exalts`、`derived_cards`，或用 `skills` 一起读取。`talents`、`enlightens` 和 `deepening_skills` 单独查，`forms` 含诞临权能和强化。 |
 | 培养与档案 | `stats`、`materials`、`profile`、`animation`、`related`、`builds`。`pvp` 返回相位对弈资料。 |
 | 命轮 | `effect` 或 `enhancement`。`level=0..3` 对应 E0 至 E3，`4..15` 对应 E3 + 1 至 E3 + 12。`recommended_for` 反查社区推荐。 |
 | 其他 | 密契用 `sets`，刻印用 `variants`，造物和钥令用 `effect` 或 `variants`，怪物用 `map_encounters`。 |
 
-属性快照支持 1 级和 10 至 90 的整十等级，升格材料覆盖上限 10 至 60。指令卡及狂气爆发等级通常为 1 至 6，天赋以各自的 `max_level` 为准。`level_independent` 表示固定效果。超限爆发可能同时出现在 `exalts` 和 `enlightens`，不要重复叠加。`forms` 和常态数值分开计算。诞临「忘却前夜」在 6 级为 8,000%，启灵 Ⅲ 强化后为 24,000%，强化结果与基础值不能相加。
+属性快照支持 1 级和 10 至 90 的整十等级，升格材料覆盖上限 10 至 60。指令卡及狂气爆发等级通常为 1 至 6，天赋以各自的 `max_level` 为准。`level_independent` 表示固定效果。超限爆发可能同时出现在 `exalts` 和 `deepening_skills`，不要重复叠加。`forms` 和常态数值分开计算。诞临「忘却前夜」在 6 级为 8,000%，启灵 Ⅲ 强化后为 24,000%，强化结果与基础值不能相加。
 
 造物和钥令接受 1 至 100 的守密人等级，默认 100，额外界域精通和收集加成均为零。`effect_levels` 保存抽样预览。`--level` 通过本地曲线计算中间等级。配装推荐来自社区，`related` 仅表示资料关联。相位对弈有独立资料范围，可用 `--mode pvp` 筛选。
 
@@ -114,9 +130,53 @@ python query.py --id character:awakener-0060 --section animation
 - `dimensional_image` 是当前唤醒体的专属造物。角色的 `details.dimensional_image_id` 可直接关联造物记录。
 - `animation` 中的 `viewer.actions` 是角色动作名，额外外观或形态见 `viewer.alternate.actions`。`viewer.archive` 指向当前角色的静态动作分片。`local_videos` 的 `src` 是相对图鉴根目录的 MP4 路径，`label` 是演出名称。同一视频可以关联不同角色。
 
+## 关卡、战斗配置与初始造物
+
+在一场战斗的 `enemies` 列表里，`record_id` 是怪物的总档案，`id` 是这一场使用的配置编号，`page` 可打开该配置。用 `enemy_form:编号` 读取起手 `opening`、第一循环 `cycle`、第二循环 `alternate` 和可能切换的招式 `alternatives`。重复技能保留在原位置。`enemy_skill:编号` 的 `forms` 列出全部使用者和对应链接。多种配置共享同一名称时，按 `monster_id` 精确筛选。
+
+```powershell
+python query.py --type enemy_skill 异体排斥
+python query.py --id enemy_skill:72120 --section combat_forms
+python query.py --id enemy_form:72143 --section skills
+python query.py --type stage --monster-id 72143 --limit 5
+python query.py --type stage --initial-relic 70744 --limit 3
+python query.py --id stage:8058 --section rewards --level 25
+python query.py --id stage:8058 --section enemies --level 25
+python query.py --id stage:156444 --section stars
+python query.py --id stage:8126 --section resonances
+python query.py --id resonance:17594 --section effect --level 2
+```
+
+- `--initial-relic` 支持游戏编号、完整名称、造物 ID 或版本 ID。`stage_count` 是该版本在所有关卡中作为初始造物的次数，`initial_stage_count` 只统计融灾。`--monster-id` 对应 MCP 的 `monster_id`，`--initial-relic` 对应 `initial_relic`。
+- `guide` 包括关卡简介、`objectives`、`stars`、`rewards` 以及部分支线的 `difficulties`。浮动关卡的 `--level` 是守密人等级，区间的 `minimum` 与 `maximum` 都包含端点。未指定等级时，奖励返回全部区间，敌人属性以守密人 100 级估算。出战和战中增益会影响最终数值。
+- `resonances` 按关卡组返回共鸣。`levels` 包括等级、消耗、前置编号与效果。可用 `--type resonance` 搜索后以 `--section related` 查前置项。重名共鸣需核对章节。
+- `enlightens` 只含 1启、2启、3启。`deepening` 为 +1 至 +12 的人格深化，`level=4` 代表 +4，`level=12` 代表 +12。两项解锁的技能分别为超限爆发与最终法则，详见 `deepening_skills`。兼容查询 `potencies` 仍按完整顺序 1 至 15 定位，其第 7 项为 +4。对玩家展示 `label`，不要把 `position` 当成启灵数。
+- 「王权神授」的 `forms` 返回神王和诞临两种形态。`sections` 按权能分段，`page` 指向对应形态的天赋。界域替换天赋含 `realm_change`，可沿 `before` 和 `after` 的 `id` 分别查规则，或用 `realm_rules` 同时取回两者。`晦瞑·深海` 也能以旧名 `晦暝·深海` 检索。
+- `story` 索引 316 篇角色故事，`covenant_piece` 索引 144 件密契。直接读角色时可用 `stories`、`outfits`、`recommended_covenants`、`potencies`、`affinity`、`milestones`。`talent_costs` 按天赋等级给出材料，`--budget` 仍只统计升格和常规技能消耗。
+
+```powershell
+python query.py --id character:awakener-0001 --section outfits
+python query.py --id character:awakener-0001 --section potencies --level 7
+python query.py --id character:awakener-0063 --section enlightens
+python query.py --id character:awakener-0063 --section deepening --level 4
+python query.py --id character:awakener-0063 --section deepening --level 12
+python query.py --id character:awakener-0063 --section deepening_skills
+python query.py --id talent.tulu-godking.dei-gratia --section forms
+python query.py --id talent.tulu-godking.lightless-bottom --section realm_rules
+python query.py --type glossary --role 界域
+python query.py --id glossary:realm-aequor-advanced --section realm_rules
+python query.py --id character:awakener-0001 --section affinity --level 3
+python query.py --id story:11216
+python query.py --id covenant_piece:9867
+python query.py --id wheel:wheel-0001 --section experience --level 60
+python query.py --id mode:traphase --section seasons
+```
+
+`experience` 的 `level` 指目标等级。`total_from_1` 是从 1 级升到该等级的总经验。两个目标的累计值相减即区间消耗。未指定目标时，`cost_by_current_level[0]` 代表 1 升 2。纪念命轮仅有固定基础效果，`upgradable=false`，没有升级经验。`mode:traphase` 的 `arena` 记录赛季、段位和训练阵容。赛季标记 `current` 以 `as_of` 的 UTC+8 日期为准，旧版 S31 之后预组与轮选分别编号。
+
 ## 资料库与相位对弈
 
-[全部资料](https://dda-007.github.io/MorimensDB/#all)对应 `--type book` 或 `--type 全部资料`，包含 590 个不同的条目 ID。造物和刻印在条目内保留各版本。[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)对应 `--type pvp` 或 `--type 相位对弈`，包含 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。`--mode pvp` 按适用模式检索，还会命中单张卡牌索引和玩法介绍。
+[全部资料](https://dda-007.github.io/MorimensDB/#all)对应 `--type book` 或 `--type 全部资料`，包含 908 个不同的条目 ID。造物和刻印在条目内保留各版本。[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)对应 `--type pvp` 或 `--type 相位对弈`，包含 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。`--mode pvp` 按适用模式检索，还会命中单张卡牌索引和玩法介绍。
 
 ```powershell
 python query.py --type book --limit 5
@@ -135,7 +195,7 @@ python query.py --id wheel:wheel-0003 --section pvp
 - 对常规角色、命轮和钥令使用 `--section pvp` 查询对应的对弈档案。没有关联档案时返回 `null`。`pvp_kit` 的 `details.deck_skill_ids` 含两张打击和三张技能，`exalt_skill_id` 单列狂气爆发。`traphase_cards` 的 5 行按技能编号去重，张数由 `count` 给出。`traphase_derived` 单列衍生卡、抉择效果和爆发升级。
 - `pvp_card` 按游戏技能编号索引 526 条记录，含 300 个卡组技能、141 张命轮、54 张钥令及 31 条衍生和变化。`owner_ids` 记录全部来源，`keywords` 附词条定义，`linked_cards` 可继续查找关联技能，`page` 可定位到网页上的卡牌。`pvp_state` 用 `--section cards` 反查相关卡牌。
 - `cost` 为数字时同时读取 `cost_unit`。`null` 表示未标费，区别于实际的 0 费。`cost="X"` 时用 `scaling.base + scaling.per_point × X` 计算消耗算力对应的基础值。例如「告死魔弹」消耗 4 点算力，基础伤害为 48，破绽加成另计。
-- 资料按 2026-12-30 国际服快照整理。已校订的旧译名可用于搜索。不同模式请分别读取技能效果，不要套用常规等级和命轮强化数值。
+- 资料按 2027-01-01 国际服快照整理。已校订的旧译名可用于搜索。不同模式请分别读取技能效果，不要套用常规等级和命轮强化数值。
 
 ## 本地 MCP 服务
 
@@ -170,11 +230,23 @@ python query.py --id wheel:wheel-0003 --section pvp
 | `data/records.jsonl` | 每行一份档案。包含来源、别名、关联、养成、技能与额外的地图同名敌人关联。 |
 | `data/skills.jsonl` | 每行一条技能索引，含 `character_id`、分组、逐级效果和来源。 |
 | `data/pvp_cards.jsonl` | 每行一个对弈技能编号，包含名称、费用、效果、牌面、词条、来源和页面链接。 |
+| `data/field_entries.jsonl` | 按游戏编号索引怪物配置、怪物技能、角色故事、密契单件、共鸣与地图事件，共 4,063 项。 |
 | `data/stages.jsonl` | 每行一关。所有布局、节点名、候选敌人和分支已展开。 |
 | `data/maps.json` | 共享地图表。用布局、节点、战斗和敌人编号查表，可另查墙格及基础数值。 |
-| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 3。只读打开即可。 |
+| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 4。只读打开即可。 |
 
 ```sql
+SELECT s.name, e.monster_id, o.name AS action
+FROM stage_enemies e JOIN stages s ON s.id=e.stage_id
+JOIN enemy_skill_owners o ON o.monster_id=e.monster_id
+WHERE o.game_id=72120 LIMIT 5;
+
+SELECT stage_id, name, variant_id FROM stage_initial_relics WHERE game_id=70744 LIMIT 5;
+
+SELECT name, stars, turns FROM stage_stars WHERE stage_id='stage:156444' ORDER BY stars;
+
+SELECT name, level, cost, effect FROM resonance_levels WHERE game_id=17594 ORDER BY level;
+
 SELECT card_id, section, name, image, image_kind
 FROM card_faces WHERE character_id = 'character:awakener-0060';
 
@@ -207,6 +279,13 @@ SELECT stage_id, segment, group_id, step, name, title
 FROM stage_nodes
 WHERE stage_id = 'stage:129163' AND segment = 3
 ORDER BY group_id, step;
+
+SELECT event_id, name, choice_number, label, effect, next_event
+FROM event_choices WHERE event_id IN (151115, 151241)
+ORDER BY event_id, choice_number;
+
+SELECT stage_id, event_id FROM stage_events
+WHERE event_id = 151241 ORDER BY stage_id;
 
 SELECT name, json_extract(effects_json, '$[5]') AS level_6
 FROM skills

@@ -6,19 +6,24 @@
 
 | 收录 | 使用方式 |
 | --- | --- |
-| 63 名唤醒体 | 点击卡面放大并翻页。查看维度影像、不同等级的卡牌与技能、天赋、材料、配装与角色档案。神王·图鲁支持切换诞临形态。 |
-| 153 枚命轮 | 查看强化至 E3 + 12 的属性和效果，按推荐配装反查角色。 |
+| 63 名唤醒体 | 81 张立绘、316 篇角色故事、每名角色有 1启、2启、3启及 +1 至 +12 的人格深化。支持按等级查经验、材料、天赋费用、同调率与奖励。神王·图鲁可切换诞临形态。 |
+| 153 枚命轮 | 151 枚可查看强化档位和升级经验。「未送出的花」与「踏过泥泞的玫瑰」为固定效果的纪念命轮。 |
 | 338 件造物与 65 个钥令 | 每件造物在列表里只出现一次，共收录 638 个版本。可组合筛选品质、类型、来源、界域和稀有度。星辰篇 16 套造物支持查看 3 件、6 件效果。钥令可按界域与角色头像查找。 |
-| 590 份资料 | 「全部资料」汇总造物、钥令、密契、刻印、怪物、玩法和术语。同一条目的多个版本只计一次。 |
+| 908 份资料 | 「全部资料」汇总造物、钥令、密契、刻印、怪物、玩法和术语。同一条目的多个版本只计一次。 |
 | 343 份相位对弈档案 | 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。可从效果查看规则，也能从词条反查卡牌。 |
-| 5,429 个可见关卡 | 按模式、难度、波次、版本快速切换。共整理 5,439 个关卡、77,759 个节点位置，另有 10 个测试关只供数据查询。 |
-| 76 期融灾 | 1,795 关分别关联初始造物。点击查看实际变体，复制路线或导出时一并携带。 |
+| 386 份怪物档案 | 按战斗区分 515 种配置，可查 1,204 个招式、起手和循环顺序、分支意图及出没关卡。 |
+| 24 套密契 | 切换 144 个部位查看图片、可选主属性、故事和获取关卡。 |
+| 5,132 个关卡 | 8 个分类、73,498 个节点位置。可从节点查看敌人和事件，按章节检索 276 个共鸣，在关卡详情查目标、星级条件和奖励。 |
+| 3,675 关有初始造物 | 其中融灾覆盖 76 期、1,785 关。造物详情可按具体版本反查关卡，复制路线和导出都会携带初始造物。 |
 
 ## 使用
 
 浏览 [GitHub Pages](https://dda-007.github.io/MorimensDB/)，也可以[下载完整项目](https://github.com/DDA-007/MorimensDB/archive/refs/heads/main.zip)，解压后直接打开 `index.html`。角色、命轮、地图、战斗小人和游戏演出全部随仓库提供，支持断网使用。
 
 - `/` 聚焦搜索，`Enter` 打开第一个结果，方向键切换档案，`Esc` 返回。
+- 打开[「24」的角色档案](https://dda-007.github.io/MorimensDB/#character/awakener-0001/profile)，点击立绘切换外观与牌面。选择故事章节或从同调率奖励表跳转。天赋详情可看逐级材料。
+- 在[「银芯一体」的战斗意图](https://dda-007.github.io/MorimensDB/#enemy/monster-72143/foe-72143/skill-72120)中查看「异体排斥」，点击关卡数可查找包含该战斗配置的地图。
+- 在[不期而遇](https://dda-007.github.io/MorimensDB/#map/8058?guide=1)选择守密人等级查看首通奖励。在[东区秘事](https://dda-007.github.io/MorimensDB/#map/8126?resonance=17594)点击前置共鸣即可定位到对应条目。
 - [资料库首页](https://dda-007.github.io/MorimensDB/#book)的八个入口可直达七个分类和[全部资料](https://dda-007.github.io/MorimensDB/#all)。点卡片下方的关键词可直接筛选，点「全部资料」下方的[按名称](https://dda-007.github.io/MorimensDB/#all?sort=name)或[按稀有度](https://dda-007.github.io/MorimensDB/#all?sort=rarity)即可切换排序。
 - 在[造物](https://dda-007.github.io/MorimensDB/#relic)里点选条件。同一行多选时命中任一项即可，不同行的条件需要同时满足。例如[原初和主宰的黄金造物](https://dda-007.github.io/MorimensDB/#relic?source=星辰篇&tier=金&group=原初&group=主宰)共 12 个。点已选条件可移除，复制地址栏链接可分享当前筛选、排序和页码。
 - [星辰篇](https://dda-007.github.io/MorimensDB/#relic?source=星辰篇)共 112 件造物。图标视图支持悬停预览，卡片和列表可以在同一条目内对照白银与黄金效果。单独选「黄金」只显示黄金效果。搜索「失声唱机+」并按回车可直达强化版。点击「套装一览」可从套装效果反查造物。
@@ -28,7 +33,7 @@
 - 试试[第 76 期第三禁区的起始位置](https://dda-007.github.io/MorimensDB/#map/153394?layout=1&x=3&y=6)。同一格的多个候选都会列出，地址栏保留布局、位置或分支。
 - 在[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)按定位、界域或算力筛选。搜索「迷宫陷阱」可定位到阿格里帕的技能。点击[无知供奉](https://dda-007.github.io/MorimensDB/#pvp_kit/caraboo/skill-145975)中的「嘲讽」可查看规则。打开[赐福](https://dda-007.github.io/MorimensDB/#pvp_state/146154)可反查 6 张相关卡牌。
 - [对弈命轮](https://dda-007.github.io/MorimensDB/#pvp_wheel)和[对弈钥令](https://dda-007.github.io/MorimensDB/#pvp_posse)可切换到常规档案。[X 费技能](https://dda-007.github.io/MorimensDB/#pvp?cost=X)支持输入消耗算力计算「告死魔弹」和「散播」的基础数值。
-- 相位对弈按 2026-12-30 的国际服游戏资源核对，仅收录快照中开放展示的卡组、命轮和钥令。常规资料基于 2026-12-26 的整理结果，另校正了部分中文名和牌面。地图快照日期为 2026-12-21。
+- 打开相位对弈的「对弈手册」，可以查段位、训练阵容和赛季。旧版主题赛季至 S31，之后预组模式、轮选模式分别编号。2027-01-01 的快照对应预组 #10、轮选 #9，日期使用 UTC+8。
 
 ## 战斗动作与游戏演出
 
@@ -53,14 +58,26 @@ python query.py --type stage --category 融灾 --period 76 --difficulty 癫狂
 python query.py --id relic:relic-0220 --section sets
 python query.py --id stage:153394 --section initial_relics
 python query.py --id stage:153394 --layout 1 --x 3 --y 6
+python query.py --id stage:156444 --layout 1 --x 12 --y 3
+python query.py --id event:151115 --section choices
+python query.py --type stage --event-id 151241
 ```
 
 详见 [CLI、SQL 和只读 MCP 接口](AI-MCP.md)。网站采用静态文件和相对路径，可直接部署在项目子目录。修改数据、脚本或样式后，运行 `python -B -X utf8 build.py --refresh-assets` 同步本地 AI 数据和 `index.html` 引用的文件版本。修改独立播放页的脚本或样式后，运行 `python viewer/build_frame.py` 重建播放页。
 
+## 数据范围与校订
+
+- [神王·图鲁的天赋](https://dda-007.github.io/MorimensDB/#character/awakener-0063/talents)按形态呈现「王权神授」。[诞临权能](https://dda-007.github.io/MorimensDB/#character/awakener-0063/theophany/talents)可分别查看五项效果。点击「永黯之地」中的[深海](https://dda-007.github.io/MorimensDB/#glossary/realm-aequor)或[晦瞑·深海](https://dda-007.github.io/MorimensDB/#glossary/realm-aequor-advanced)，可在两种界域规则间切换。名称沿用游戏中文，兼容[维基角色页](https://morimens.huijiwiki.com/wiki/神王·图鲁)所用的「晦暝」写法。
+- 以 2027-01-01 的国际服资料为准，保留已开放过的历史关卡。网页和本地 AI 使用同一份筛选结果，不收录未来排期、测试关、未开放的调查及支线癫狂、尖塔占位关卡。融灾、幻梦深潜与记忆回廊按各自的规则保留癫狂难度。
+- 地图以[忘忘看报的地图怪物总览](https://qingdengbuyi.top/morimens-tools.html#zones)为底表，结合游戏关卡、功能解锁及战斗配置核对。旧版地图保留来源日期与节点顺序。922 个关卡提供共鸣入口，100 个浮动等级支线分别记录 10 个守密人等级区间。动态难度可查[中文维基收录的 V1.2.7 维护公告](https://morimens.huijiwiki.com/wiki/【V1.2.7】停服维护公告)。
+- 怪物行动顺序、奖励数量按原始列表保留重复项。攻击次数为空的「异体排斥」按游戏的最低次数 1 处理。候选节点不代表必然发生，战前属性按关卡基础数值和敌人系数估算。
+- 钥令中 57 项含道具资料，另 8 项原初记忆为技能。原译名可继续检索。相位对弈的两类赛季另见[中文维基的赛季结算记录](https://morimens.huijiwiki.com/wiki/信箱·2026)。
+
 ## 来源与许可
 
 - 本项目原创代码按 [MIT + NO CLAUDE 1.0](LICENSE) 公开，标识为 `LicenseRef-MITNC-1.0`。条款包含特定对象排除条件，适用范围见[许可原文](https://github.com/the-shop/mitnc/blob/main/LICENSE)。
-- 造物获取途径参照[中文维基造物列表](https://morimens.huijiwiki.com/wiki/造物·列表)，另按融灾关卡记录补充[初始造物](https://dda-007.github.io/MorimensDB/#relic?obtain=融灾禁区)。目前 630 个版本标有来源，余下 8 个暂未确认。
+- 造物获取途径参照[中文维基造物列表](https://morimens.huijiwiki.com/wiki/造物·列表)，另按融灾关卡记录补充[初始造物](https://dda-007.github.io/MorimensDB/#relic?obtain=融灾禁区)。638 个版本均已标出来源。能确定具体造物的事件附带选项路径。部分活动造物可查看授予回合及前置造物。
+- 共 3,351 关可查事件。1,608 条事件记录含后续分支，合计 2,399 条选项及条件变化。在[「祂的国」的「愿主保佑」](https://dda-007.github.io/MorimensDB/#map/156444?layout=1&x=12&y=3&event=151115)选择「一同祷告」，可继续查看「☆名家打字机☆」及其来源。[欢愉专列的随机节点](https://dda-007.github.io/MorimensDB/#map/129163?segment=3&group_id=129137&step=3)会分别列出各个候选事件。
 - Contains SKeyDB community data/content for Morimens, created by dansa and SKeyDB contributors. [SKeyDB](https://github.com/dansa/SKeyDB) · [社区资料许可](viewer/notices/DATA-LICENSE.md) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。本项目转换了数据结构，校订中文，计算等级效果，并补充了搜索与关联。社区数据及其改编继续遵守原许可。
 - [忘却前夜中文维基](https://morimens.huijiwiki.com/wiki/官方网站)提供中文名、术语和怪物参考。套装分类和组合效果参照[造物表](https://morimens.huijiwiki.com/wiki/造物)及各星辰造物条目。对弈卡组、数值、词条与新增牌面按游戏资源整理，常规角色卡图主要取自 [Kaiden.gg](https://www.kaiden.gg/morimens/characters/caraboo/)。中文对照参考 [Morimens Localizations](https://github.com/BIAVGit/Morimens-Localizations)，地图参考[青灯不弈](https://qingdengbuyi.top/morimens-tools.html#zones)，对弈旧名与英文名参考 [Kaiden.gg](https://www.kaiden.gg/morimens/traphase/)。每条档案另保留出处。
 - 本项目为独立的非商业社区图鉴。游戏文字、美术和演出归原权利人所有。动作数据按角色整理自 SKeyDB 的公开查看器，移除了编辑器路径和外站页面。演出来自游戏客户端，未重新编码。播放器的动作取景参考 [SKeyDB 渲染代码](https://github.com/dansa/SKeyDB/tree/299ed705c2945bb8a625a5dfb70ffa6077da7142/src/features/database/sprite/runtime)，保留其 [MIT 许可](viewer/notices/LICENSES/MIT.txt)。第三方许可见[素材说明](viewer/notices/ASSET-NOTICE.md)、[SKeyDB 许可](viewer/notices/LICENSE.md)和 [Spine 运行时说明](viewer/notices/spine-runtimes-4.1.23.txt)。代码许可不改变这些材料的权利归属及适用条款。

@@ -14,7 +14,7 @@ function filterForStage(s){
  const fields={
   '主线':['difficulty','part'],'融灾':['difficulty'],'日常挑战':['style','difficulty'],
   '无光之境':['zone','series','floor'],'记忆回廊':['difficulty'],'活动 / 支线':['series','floor','difficulty'],
-  '模拟战':['series','difficulty'],'尖塔模式':['difficulty'],'其他':['series','floor']
+  '模拟战':['series','difficulty'],'其他':['series','floor']
  };
  for(const key of fields[s.category]||[])f[key]=String(stageField(s,key)??'');
  return f;
@@ -57,7 +57,7 @@ function updateStageFilters(){
  const groups=()=>pick('series','分组');
  if(selected==='主线'){
   const book=pick('chapter','篇章');
-  const dif=mode('difficulty','主线难度',values('difficulty'),4,v=>v,difficulties);
+  const dif=mode('difficulty','主线难度',values('difficulty'),3,v=>v,difficulties.filter(k=>data.some(s=>s.difficulty===k)));
   const chapter=pick('part','章节',numbers('part'),n=>+n?'第 '+n+' 章':'序章');
   html=pair(book,chapter)+dif
  }else if(selected==='融灾'){
@@ -102,8 +102,6 @@ function updateStageFilters(){
   html=pair(pick('chapter','分组'))+mode('difficulty','难度',difficulties)
  }else if(selected==='模拟战'){
   html=pair(groups())+mode('difficulty','模拟战难度',numbers('difficulty'),5,v=>v,[],true)
- }else if(selected==='尖塔模式'){
-  html=title('尖塔进阶')+mode('difficulty','尖塔进阶',values('difficulty'),4,v=>v.replace('进阶',''))
  }else{
   html=`<div class="stage-list-title">${icon('list')}关卡目录</div>`+pick('chapter','分组')
  }
