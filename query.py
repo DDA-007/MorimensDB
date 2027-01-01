@@ -24,7 +24,7 @@ def connect(path=DB):
     if not path.is_file():
         raise ValueError("缺少本地数据库，运行 python build.py 生成。")
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    if con.execute("pragma user_version").fetchone()[0] != 6:
+    if con.execute("pragma user_version").fetchone()[0] != 7:
         con.close()
         raise ValueError("数据库结构需要更新，请运行 python build.py。")
     con.execute("PRAGMA query_only=ON")
@@ -40,6 +40,7 @@ def stats(con):
     meta["mode_counts"] = dict(con.execute("SELECT mode_scope,COUNT(*) FROM records GROUP BY mode_scope"))
     meta["records"] = sum(meta["counts"].values())
     meta["skills"] = dict(con.execute("SELECT section,COUNT(*) FROM skills GROUP BY section"))
+    meta["skill_modifiers"] = dict(con.execute("SELECT trigger,COUNT(*) FROM skill_modifiers GROUP BY trigger"))
     meta["pvp_cards"] = dict(con.execute("SELECT kind, COUNT(*) FROM pvp_cards GROUP BY kind"))
     meta["field_entries"] = dict(con.execute("SELECT type, COUNT(*) FROM field_entries GROUP BY type"))
     meta["stage_enemies"] = con.execute("SELECT COUNT(*) FROM stage_enemies").fetchone()[0]
@@ -187,6 +188,40 @@ def record(con, key):
     return doc
 
 
+def modifier_summary(modifier, level=None):
+    """A card level selects skill values only. Star chapter talent levels remain independent."""
+    doc = dict(modifier)
+    if doc.get("changes") and level is not None:
+        def value(v):
+            if not isinstance(v, list):
+                return v
+            return v[level-1] if 1 <= level <= len(v) else None
+        doc["changes"] = [dict(c, before=value(c["before"]), after=value(c["after"])) for c in doc["changes"]]
+    if level is None or doc["level_axis"] == "talent":
+        return doc
+    values = doc.pop("effects")
+    if doc["level_axis"] == "fixed":
+        doc.update(effect=values[0])
+    elif 1 <= level <= len(values):
+        doc.update(level=level, effect=values[level-1])
+    else:
+        doc.update(level=level, effect=None, available_levels=len(values))
+    return doc
+
+
+def modifier_data(con, row, level):
+    if row["type"] not in ("character", "skill"):
+        return None
+    if level is not None and not 1 <= level <= 6:
+        raise ValueError("效果变化的技能等级为 1 至 6。")
+    key = row["id"]
+    where, args = ("character_id=?", (key,)) if row["type"] == "character" else (
+        "target_id=? OR source_id=?", (key, key))
+    rows = con.execute("SELECT target_id,target_name,record_json FROM skill_modifiers WHERE " + where, args)
+    return [dict(modifier_summary(json.loads(raw), level), target_id=target, target_name=name)
+            for target, name, raw in rows]
+
+
 def skill_summary(skill, level=None):
     doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
                                  "keywords", "max_level", "wording", "card_image", "card_image_kind",
@@ -207,7 +242,9 @@ def skill_summary(skill, level=None):
         doc.update(level=level, effect=effects[level-1])
     else:
         doc.update(level=level, effect=None, available_levels=len(effects))
-    if skill.get("upgrade", {}).get("effects"):
+    if skill.get("modifiers"):
+        doc["modifiers"] = [modifier_summary(m, level) for m in skill["modifiers"]]
+    elif skill.get("upgrade", {}).get("effects"):
         upgrade = skill["upgrade"]
         doc["upgrade"] = skill_summary(dict(name_zh=upgrade["name_zh"], slot=upgrade["slot"],
                                              effects=upgrade["effects"]), level)
@@ -233,7 +270,8 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
     if any(v is not None and v < 1 for v in (layout, step, segment, group_id, limit)) or offset < 0:
         raise ValueError("布局、步骤、分段、分支和条数从 1 开始，偏移量不能为负。")
     result = {k:row[k] for k in ("id", "name", "category", "chapter", "label", "kind", "source_url", "snapshot")}
-    result.update({k:row[k] for k in (*STAGE_FIELDS, "game_snapshot", "recommended_level", "open_date") if k in row})
+    result.update({k:row[k] for k in (*STAGE_FIELDS, "game_snapshot", "recommended_level", "open_date",
+                                     "route_id", "random_steps") if k in row})
     if "initial_relics" in row:
         result["initial_relics"] = row["initial_relics"]
     result["position_count"] = len(row["node_list"])
@@ -266,6 +304,8 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
             result["adjacency"] = "几何相邻，未计算门锁、密道、进入条件与通行方向。"
     elif kind == "branch":
         result["route"] = "各段按序连接。同一段的不同 group_id 代表不同分支，step 为分支内部顺序。"
+    elif row.get("random_steps"):
+        result["route"] = "按 step 顺序前进。标有 random_node_id 的步骤从 options 中随机出现一个节点。"
     else:
         result["route"] = "step 按关卡顺序从 1 开始。"
     filters = dict(layout=layout, step=step, segment=segment, group_id=group_id)
@@ -276,9 +316,9 @@ def map_locations(row, *, layout=None, x=None, y=None, step=None, segment=None,
             return False
         if not keyword:
             return True
-        names = [n.get("group_name"),n.get("segment_name"),n.get("terrain_name")]
+        names = [n.get("group_name"),n.get("segment_name"),n.get("terrain_name"),n.get("random_node_id")]
         for o in n["options"]:
-            names.extend([o["name"], o.get("title"), *o.get("event_ids", [])])
+            names.extend([o["name"], o.get("node_id"), o.get("title"), *o.get("event_ids", [])])
             names.extend(value for b in o.get("battles", []) for e in b["enemies"]
                          for value in (e["name"], e["id"], e.get("record_id")))
         return any(fold(keyword) in fold(name) for name in names if name)
@@ -413,7 +453,7 @@ def glossary_effect(row, level):
 def keyword_data(con, row, level):
     """Expand one hop only. References may form cycles or share a label across characters."""
     d = row.get("details", row)
-    scopes = [dict(id=row["id"], references=d.get("references", {}))]
+    scopes = [d if row["type"] == "skill" else dict(id=row["id"], references=d.get("references", {}))]
     tier = None
     if row["type"] == "character":
         scopes = [json.loads(raw) for (raw,) in con.execute(
@@ -428,7 +468,11 @@ def keyword_data(con, row, level):
         tier = effect_rank(level)
     matches = {}
     for scope in scopes:
-        for label, key in scope.get("references", {}).items():
+        links = list(scope.get("references", {}).items())
+        for m in scope.get("modifiers", ()):
+            links.append((m["name"], m["source_id"]))
+            links.extend(m.get("references", {}).items())
+        for label, key in links:
             item = matches.setdefault(key, dict(id=key, labels=[], source_ids=[]))
             if label not in item["labels"]:
                 item["labels"].append(label)
@@ -459,7 +503,10 @@ def keyword_data(con, row, level):
                           "game_skill_ids", "card_image_kind", "card_image", "card_image_variants", "conditions"):
                 if field in doc:
                     item[field] = doc[field]
-            item["effect"] = doc["effects"][0]
+            index = 0
+            if row["type"] in ("character", "skill") and level and 1 <= level <= len(doc["effects"]) and not doc.get("max_level"):
+                index = level - 1
+            item["effect"] = doc["effects"][index]
             if len(doc["effects"]) > 1:
                 item["levels"] = len(doc["effects"])
         else:
@@ -473,6 +520,8 @@ def keyword_data(con, row, level):
 def section_data(con, row, section, level=None):
     details = row.get("details", {})
     p = details.get("pve_profile", {})
+    if section == "modifiers":
+        return modifier_data(con, row, level)
     if section == "keywords":
         if row["type"] == "pvp_card":
             return row.get("keywords", [])
@@ -571,7 +620,7 @@ def section_data(con, row, section, level=None):
     if section == "enemies" and row["type"] == "stage":
         return stage_enemies(row, level)
     if section == "experience":
-        return experience(details.get("experience") or p.get("progression", {}).get("experience"), level)
+        return experience(p.get("progression", {}).get("experience"), level)
     if section == "realm_rules":
         if details.get("realm_id"):
             return record(con, details["realm_id"])["details"]["realm_rules"]
@@ -743,7 +792,7 @@ def get(con, key, section=None, level=None):
                   mode_scope=row.get("mode_scope", "unknown"), source_url=source_url(row),
                   data=section_data(con, row, section, level))
     if section in ("keywords", "derived_cards", "derived_effects", "stories", "story", "potencies", "deepening", "realm_rules", "outfits", "affinity", "arena", "seasons",
-                   "training", "ranks", "experience", "milestones", "combat_forms", "enemy_skills",
+                   "training", "ranks", "experience", "milestones", "combat_forms", "enemy_skills", "modifiers",
                    "pieces", "farm_stages", "recommended_covenants") or row["type"] == "enemy" and section == "skills":
         game = next((s for s in row.get("sources", []) if s.get("source_kind") == "game_data"), {})
         if game:
@@ -767,8 +816,10 @@ def get(con, key, section=None, level=None):
         result["note"] = "按地图中的完整同名敌人关联，每关计一次。包含候选遭遇，排除测试关。"
     if result["data"] is None:
         result["note"] = "本条目没有这一部分数据。"
-        if section == "experience" and row.get("details", {}).get("enhancement", {}).get("upgradable") is False:
-            result["note"] = "纪念命轮没有升级路径。"
+        if section == "experience" and row["type"] == "wheel":
+            result["note"] = ("纪念命轮效果固定，无需经验。"
+                              if row["details"]["enhancement"].get("upgradable") is False else
+                              "命轮不使用升级经验。用 enhancement 或 effect 查询叠位等阶 0 至 15。")
     return result
 
 

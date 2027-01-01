@@ -135,7 +135,7 @@ function talentCost(q){
  return subHead('天赋升级材料')+`<div class="talent-cost">${itemsHtml([...totals.values()])}</div><details class="field-expand"><summary>逐级费用</summary><div class="bill">${rows}</div></details>`
 }
 function fieldExperience(r){
- const xp=pve(r)?.progression.experience||r.details.experience;
+ const xp=pve(r)?.progression.experience;
  if(!xp)return;
  const max=xp.length+(xp.at(-1)?1:0),from=fieldView.from,to=fieldView.to;
  return {max,from,to,total:xp.slice(from-1,to-1).reduce((a,b)=>a+b,0)}
@@ -149,7 +149,7 @@ function experienceBox(r){
  if(!x)return '';
  const input=(key,label)=>`<label>${label}<input type="number" data-experience="${key}" min="1" max="${x.max}" step="1" inputmode="numeric" value="${x[key]}"></label>`;
  const quick=[...new Set([20,40,60,x.max])].map(n=>`<button data-field="target" data-value="${n}">Lv.${n}</button>`).join('');
- return subHead((r.type==='wheel'?'命轮':'唤醒体')+'升级经验')+`<section class="xp-box"><div>${input('from','当前等级')}${icon('right',16)}${input('to','目标等级')}<div class="xp-quick">${quick}</div></div>
+ return subHead('唤醒体升级经验')+`<section class="xp-box"><div>${input('from','当前等级')}${icon('right',16)}${input('to','目标等级')}<div class="xp-quick">${quick}</div></div>
  <output aria-live="polite">${experienceText(r)}</output></section>`
 }
 function updateExperience(el,commit=false){
@@ -333,7 +333,7 @@ function powerBody(q,shapeIndex,index=0,dialog=false){
 function powerCard(q){
  return `<article class="skill royal-power${form?' expanded':''}"><div class="skill-main"><header><small>天赋</small><h4>${esc(q.name_zh)}</h4></header>
   <div class="power-body" data-shape="${Number(form)}">${powerBody(q,Number(form))}</div></div>
-  <div class="skills-bottom"><button class="inspect" data-skill="${q.id}" aria-label="查看王权神授详情">详情${icon('right',13)}</button></div></article>`
+  ${form?'':affectedActions(q)}<div class="skills-bottom"><button class="inspect" data-skill="${q.id}" aria-label="查看王权神授详情">详情${icon('right',13)}</button></div></article>`
 }
 function changePower(el,n){
  const box=el.closest('.power-body'),q=pve(active).talents.find(t=>t.form_effects);

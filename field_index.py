@@ -87,7 +87,7 @@ def field_entries(cat, atlas):
 
 
 def experience(steps, level=None):
-    """The actor curve ends with a zero sentinel. The weapon curve ends with the cost of 59 → 60."""
+    """Awakener experience ends with a zero sentinel at the level cap."""
     if not steps:
         return None
     costs = steps[:-1] if steps[-1] == 0 else steps

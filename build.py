@@ -230,6 +230,8 @@ def validate_reader_links(cat):
                     raise ValueError(f"{key}: invalid card image source")
                 if q["card_image_kind"] != "dedicated" and d.get("card_image", path) != path:
                     raise ValueError(f"{key}: mismatched character artwork")
+        if row["type"] == "wheel" and "experience" in d:
+            raise ValueError(f"{key}: wheels use refinement ranks, not an experience curve")
         if row["type"] != "relic":
             continue
         variants = {v["id"]: v for v in d.get("variants", [])}
@@ -289,11 +291,53 @@ def iter_skills(cat):
                                source_url=q.get("source_url",ref), position=pos)
 
 
+def check_modifiers(skills):
+    """Validate the direction, unlock and independent level scale of each effect."""
+    index = {q["id"]: q for q in skills}
+    for q in skills:
+        seen = set()
+        for m in q.get("modifiers", ()):
+            source = index.get(m["source_id"])
+            if (not source or source is q or source["character_id"] != q["character_id"]
+                    or source["id"] in seen or source["name_zh"] != m["name"]):
+                raise ValueError(f"{q['id']}: invalid modifier source {m['source_id']}")
+            seen.add(source["id"])
+            trigger = m["trigger"]
+            if trigger in ("E1", "E2", "E3", "Rouse", "OverExalt", "AbsoluteAxiom"):
+                if source["slot"] != trigger:
+                    raise ValueError(f"{q['id']}: incorrect trigger {trigger}")
+            elif trigger == "Soulforge":
+                if m["name"] != "灵塑适性" or m["level_axis"] != "talent":
+                    raise ValueError(f"{q['id']}: invalid star chapter talent")
+            elif trigger != "Talent" or source["section"] != "talents":
+                raise ValueError(f"{q['id']}: unknown modifier {trigger}")
+            levels = {"skill": 6, "talent": 10, "fixed": 1}.get(m["level_axis"])
+            if (not levels or len(m["effects"]) != levels or not all(t.strip() for t in m["effects"])
+                    or (m["level_axis"] == "talent") != (trigger == "Soulforge")):
+                raise ValueError(f"{q['id']}: invalid modifier levels")
+            if m.get("game_skill_id") and not any(
+                    c["game_skill_id"] == m["game_skill_id"] and m["effects"] == [c["effect"]]
+                    for c in q.get("conditions", [])):
+                raise ValueError(f"{q['id']}: inconsistent conditional skill")
+            for c in m.get("changes", []):
+                values = (c["before"], c["after"])
+                if c.get("reference_id") and c["reference_id"] not in m.get("references", {}).values():
+                    raise ValueError(f"{q['id']}: missing comparison reference")
+                if not c["label"] or not (all(isinstance(v, str) and v for v in values)
+                        or all(isinstance(v, list) and len(v) == 6 and all(v) for v in values)):
+                    raise ValueError(f"{q['id']}: compare fixed values or six matching skill levels")
+        expected = {"Exalt": "OverExalt", "Rouse": "AbsoluteAxiom"}.get(q.get("slot"))
+        if expected and not any(m["trigger"] == expected for m in q.get("modifiers", ())):
+            raise ValueError(f"{q['id']}: missing {expected}")
+
+
 def check_references(catalog, skills, entries):
     """Check the scoped links shared by the static pages, SQLite, CLI and MCP."""
     rows = catalog["records"]
     targets = {row["id"] for row in rows} | {s["id"] for s in skills}
     scopes = [(s["id"], s) for s in skills]
+    check_modifiers(skills)
+    scopes.extend((s["id"], m) for s in skills for m in s.get("modifiers", ()))
     scopes.extend((e["id"], e) for e in entries if e["type"] == "wheel_card")
     sets = {g["id"] for r in rows if r["type"] == "relic" for g in r["details"].get("sets", [])}
     game_ids = set()
@@ -333,7 +377,7 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
     try:
         con.executescript("""
         PRAGMA foreign_keys=ON;
-        PRAGMA user_version=6;
+        PRAGMA user_version=7;
         CREATE TABLE metadata(key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
         CREATE TABLE records(
           id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
@@ -367,6 +411,17 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
         );
         CREATE INDEX skill_owner ON skills(character_id,section,position);
         CREATE INDEX skill_name ON skills(name);
+        CREATE VIEW skill_modifiers AS
+          SELECT s.character_id, s.id AS target_id, s.name AS target_name,
+                 json_extract(m.value,'$.source_id') AS source_id,
+                 json_extract(m.value,'$.name') AS source_name,
+                 json_extract(m.value,'$.trigger') AS trigger,
+                 json_extract(m.value,'$.label') AS label,
+                 json_extract(m.value,'$.level_axis') AS level_axis,
+                 json_extract(m.value,'$.effects') AS effects_json,
+                 coalesce(json_extract(m.value,'$.included'),0) AS included,
+                 m.value AS record_json
+          FROM skills s, json_each(s.record_json,'$.modifiers') m;
         CREATE TABLE pvp_cards(
           id TEXT PRIMARY KEY NOT NULL, skill_id INTEGER UNIQUE NOT NULL, kind TEXT NOT NULL,
           name TEXT NOT NULL, cost, cost_unit TEXT, count INTEGER, effect TEXT NOT NULL,
@@ -396,7 +451,11 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
           SELECT s.id, k.key, k.value FROM skills s, json_each(s.record_json,'$.references') k
           UNION ALL
           SELECT e.id, k.key, k.value FROM field_entries e, json_each(e.record_json,'$.references') k
-          WHERE e.type='wheel_card';
+          WHERE e.type='wheel_card'
+          UNION
+          SELECT target_id, source_name, source_id FROM skill_modifiers
+          UNION
+          SELECT m.target_id, k.key, k.value FROM skill_modifiers m, json_each(m.record_json,'$.references') k;
         CREATE VIEW enemy_forms AS
           SELECT game_id AS monster_id, json_extract(record_json,'$.owner_ids[0]') AS record_id, name,
                  json_extract(record_json,'$.battle') AS battle, json_extract(record_json,'$.stage_count') AS stage_count,

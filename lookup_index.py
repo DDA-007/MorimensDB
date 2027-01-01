@@ -19,7 +19,7 @@ ARCHIVES = {
     "pvp": ("pvp_kit", "pvp_wheel", "pvp_posse", "pvp_state"),
 }
 SKILL_SECTIONS = ("cards", "exalts", "derived_cards", "derived_effects", "talents", "enlightens", "deepening_skills")
-SECTIONS = ("stats", *SKILL_SECTIONS, "skills", "materials", "pvp", "animation", "profile", "forms",
+SECTIONS = ("stats", *SKILL_SECTIONS, "skills", "modifiers", "materials", "pvp", "animation", "profile", "forms",
             "builds", "recommended_for", "sets", "variants", "enhancement", "effect", "related", "keywords",
             "initial_relics", "dimensional_image", "story", "stories", "outfits", "potencies", "deepening", "realm_rules", "affinity",
             "experience", "milestones", "recommended_covenants", "pieces", "farm_stages", "combat_forms",
@@ -48,6 +48,11 @@ def search_tuple(summary, aliases, parts):
     return (*(summary.get(k) for k in fields), fold(summary["name"]), terms(aliases),
             terms([summary.get(k) for k in fields] + aliases + parts),
             json.dumps(mini, ensure_ascii=False, separators=(",", ":")))
+
+
+def modifier_terms(q):
+    for m in q.get("modifiers", ()):
+        yield from (m["name"], m["label"], m.get("game_skill_id"), *m["effects"])
 
 
 def skill_terms(q):
@@ -114,10 +119,12 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
                                   q.get("talent_group_id"), q["description"], q.get("description_en")])
                     parts.extend(k.get("label") for k in q.get("keywords", []))
                     parts.extend(q["effects"][:1])
+                    parts.extend(modifier_terms(q))
             for alt in d.get("forms", {}).get("alternatives", []):
                 parts.extend([alt["name_zh"],alt.get("name")])
                 for g in [*alt["skillGroups"],*alt.get("upgradeGroups",[])]:
                     for q in g["entries"]:
+                        parts.extend(modifier_terms(q))
                         parts.extend([q["name_zh"], q.get("name_en"), q.get("title"), q["description"],
                                       q.get("game_skill_id"), *q.get("aliases", [])])
         if r["type"] == "wheel":
@@ -156,6 +163,8 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
                     card_image=q.get("card_image"),card_image_kind=q.get("card_image_kind"))
         if q.get("potency_label"):
             mini["potency_label"] = q["potency_label"]
+        if q.get("modifiers"):
+            mini["modifier_sources"] = [m["source_id"] for m in q["modifiers"]]
         if q.get("form_effects"):
             mini["first_effect"] = q["form_effects"][0]["sections"][0]["effect"]
         mini.update({k: q[k] for k in ("node_kind", "slot_label", "game_state_id", "game_skill_ids",
@@ -164,6 +173,7 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
             r["name"], *r["aliases"], *r["details"].get("pinyin", []), q.get("slot_label"), q.get("form"),
             q.get("slot"), q.get("potency_label"), q.get("potency_id"), q.get("talent_group_id"),
             q.get("flavor"), q.get("description_en"), q.get("description"), *q["effects"],
+            *modifier_terms(q),
             *(part for c in q.get("conditions", ()) for part in (c["condition"], c["effect"])),
             *(k["label"] for k in q.get("keywords", []))
         ])
@@ -211,7 +221,9 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
                     chapter=s["chapter"], label=s["label"], level=s["level"], kind=s["kind"],
                     enemies=names, node_names=s["node_names"], source_url=atlas["meta"]["source"], mode_scope=s.get("mode_scope", "unknown"),
                     resonance=resonance.get("name"))
-        mini.update({k:s[k] for k in (*STAGE_FIELDS, "recommended_level", "open_date") if k in s})
+        mini.update({k:s[k] for k in (*STAGE_FIELDS, "recommended_level", "open_date", "route_id", "random_steps") if k in s})
+        if s.get("source_kind") == "game_data":
+            mini["source_url"] = atlas["meta"]["game_source"]
         if "initial_relics" in s:
             mini["initial_relic_names"] = [r["name"] for r in s["initial_relics"]]
             mini["initial_relic_ids"] = [r["game_id"] for r in s["initial_relics"]]

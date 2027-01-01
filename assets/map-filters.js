@@ -74,9 +74,12 @@ function updateStageFilters(){
    html+=mode('difficulty',label,options,options.length===7?4:options.length+1,caption)
   }
  }else if(selected==='日常挑战'){
-  const chapter=pick('chapter','篇章');
-  const styles=values('style').sort((a,b)=>(+a||0)-(+b||0));
-  html=pair(chapter,pick('style','风格',styles,v=>v==='moon'?'月沼之镜':'风格 '+v));
+  html=mode('chapter','篇章',values('chapter'),3);
+  const astral=f.chapter==='星辰篇';
+  if(!astral){
+   const styles=values('style').sort((a,b)=>(+a||0)-(+b||0));
+   html+=pair(pick('style','风格',styles,v=>v==='moon'?'月沼之镜':'风格 '+v))
+  }
   if(f.style==='moon'){
    f.manic=f.difficulty='';
    html+=mode('number','月沼之镜',numbers('number'))
@@ -84,7 +87,11 @@ function updateStageFilters(){
    f.number='';
    narrow('manic');
    const manic=`<button data-map-field="manic" data-manic="${f.manic?'':'yes'}" aria-pressed="${!!f.manic}">仅癫狂</button>`;
-   html+=mode('difficulty','挑战难度',numbers('difficulty'),6,v=>v,Array.from({length:12},(_,i)=>String(i+1)),true,manic)
+   html+=mode('difficulty','挑战难度',numbers('difficulty'),6,v=>v,Array.from({length:12},(_,i)=>String(i+1)),true,manic);
+   if(astral){
+    if(f.difficulty&&values('style').length)html+=mode('style','挑战风格',numbers('style'),5,v=>v,[],true);
+    else f.style=''
+   }
   }
  }else if(selected==='无光之境'){
   const zone=pick('zone','界域');

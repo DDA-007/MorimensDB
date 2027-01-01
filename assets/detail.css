@@ -415,3 +415,98 @@ dialog.face-view{width:min(866px,94vw);max-height:92dvh}
  .skill.illustrated{padding:13px 14px 10px}.skill-main>header{margin-bottom:7px}.skill-main>.card-face{width:85px}
 }
 @media(max-width:365px){.skill.illustrated{padding:11px}.skill-main>.card-face{width:70px;margin-right:10px}.face-tools .quiet{font-size:13px;padding-inline:3px}}
+
+/* Skill variants share the same rules in the deck, enlarged artwork and keyword sheets. */
+.effect-tools,.forge-level,.mod-head,.mod-picks,.affects{display:flex;align-items:center;flex-wrap:wrap}
+.effect-tools{justify-content:space-between;gap:10px;margin:0 0 15px}
+.effect-tools>.seg button{font:14px/1.4 var(--sans);min-height:34px;padding:6px 14px}
+.effect-tools>.seg button[aria-pressed=true]{background:#bba26b2b;color:var(--bright);box-shadow:inset 0 0 0 1px #d6b1778a}
+.effect-tools>.seg button[data-op=starEffects][aria-pressed=true],.forge-level .seg button[aria-pressed=true]{color:#c0e4e1;box-shadow:inset 0 0 0 1px #719f9d;background:#203537}
+.forge-level{width:100%;gap:12px;justify-content:flex-end;color:var(--accent);font-size:14px}
+.forge-level .seg button{min-width:32px;padding-inline:7px}
+.mod-list{min-width:0;border-top:1px solid #e3cca126}
+.mod-item{--mod-ink:#ebc985;--mod-bg:#c898381c;position:relative;padding:8px 0 3px}
+.mod-item+.mod-item{border-top:1px solid #e3cca11f;margin-top:5px}
+.mod-list [data-trigger=OverExalt]{--mod-ink:#ffc0a9;--mod-bg:#d7795626}
+.mod-list :is([data-trigger=Rouse],[data-trigger=Talent]){--mod-ink:#abded7;--mod-bg:#5fb1a51f}
+.mod-list [data-trigger=Soulforge]{--mod-ink:#c6ccf6;--mod-bg:#7d89d829}
+.mod-head{justify-content:space-between;gap:3px 10px;margin-bottom:5px}
+.mod-picks{gap:4px}
+.mod-badge,.mod-picks button{display:inline-flex;align-items:center;justify-content:center;min-height:28px;font:13px/1.45 var(--sans);border-radius:3px;letter-spacing:.01em;border:1px solid transparent;padding:3px 9px}
+.mod-picks button{background:#07101569;border-color:#bfcfd32b;color:#c1cdcf}
+.mod-picks button:is(:hover,:focus-visible){color:var(--mod-ink);border-color:currentColor}
+.mod-badge,.mod-picks button[aria-pressed=true]{background:var(--mod-bg);color:var(--mod-ink);border-color:color-mix(in srgb,var(--mod-ink) 39%,transparent)}
+.mod-link{margin-left:auto;min-height:28px;font:13px/1.55 var(--sans);text-align:right;color:#c5cbc9}
+.mod-link:after,.mod-card:after{content:'';display:inline-block;width:6px;height:6px;border-top:1px solid;border-right:1px solid;transform:rotate(45deg);margin:0 3px 2px 6px;color:var(--gold)}
+.mod-link:is(:hover,:focus-visible){color:var(--bright);text-decoration:underline;text-underline-offset:4px}
+.mod-list .effect{font:14px/1.8 var(--sans);color:#c6d2d2}
+.mod-diff{display:flex;flex-wrap:wrap;gap:4px 18px;margin:7px 0;color:#b2c2c6;font:13px/1.65 var(--sans)}
+.mod-diff>span{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.mod-diff b,.mod-diff strong{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+.mod-diff b{color:var(--ink);margin-left:2px}
+.mod-diff i{color:#91adaf;font-style:normal}
+.mod-diff strong{color:var(--bright);font-weight:600}
+.mod-included,.current-skill small{display:inline-block;margin-right:8px;color:var(--gold);font-size:13px}
+.current-skill{margin:16px 0}
+.affects{gap:6px;font:13px/1.5 var(--sans);padding-top:10px;border-top:1px solid var(--line)}
+.affects>span{margin-right:4px;color:var(--muted)}
+.mod-card{color:var(--gold);background:#cdaf7410;border:1px solid #cfad733a;border-radius:3px;padding:4px 8px}
+.mod-card:is(:hover,:focus-visible){color:var(--bright);border-color:var(--gold);background:#ddab5421}
+.passive-links{margin:14px 0;border:0;padding-top:0}
+.mod-full,.dialog-body .affects,.derived-rules .mod-list{margin-top:12px}
+.mod-full .mod-head{justify-content:flex-start}
+.mod-full .mod-link{margin:0}
+.mod-full .mod-item{padding:11px 0 7px}
+.mod-full .effect{font-size:15px}
+@media(max-width:620px){
+ .effect-tools{gap:9px 4px;margin-bottom:12px}
+ .effect-tools>.seg button{padding:6px 9px;font-size:13px}
+ .forge-level{gap:5px;justify-content:flex-start}
+ .forge-level span{font-size:13px}
+ .forge-level .seg{display:grid;grid-template-columns:repeat(10,1fr);flex:1;min-width:min(100%,270px)}
+ .forge-level .seg button{padding:6px 2px;min-width:0}
+ .mod-picks button,.mod-link,.mod-card{min-height:32px}
+ .mod-head{gap:2px 6px}
+ .mod-picks button{padding-inline:8px}
+ .mod-full .effect{font-size:14px}
+}
+@media(max-width:385px){
+ .effect-tools>.seg button{padding-inline:6px}
+ .mod-picks button{padding-inline:6px}
+}
+
+#chapter:has(.battle-tools){container-name:skills;container-type:inline-size}
+.battle-tools{margin:15px 0 6px;padding-block:10px;z-index:2;background:linear-gradient(180deg,#0b1318 0%,#0b1318f7 85%,#0b1318ea);backdrop-filter:blur(8px)}
+.battle-tools .subhead{margin:0 0 10px}
+.battle-tools .effect-tools{margin:0}
+.battle-top{display:none;color:var(--gold);height:34px;min-width:28px}
+.mod-badge:hover{box-shadow:inset 0 0 0 1px currentColor}
+.mod-toggle{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:3px 11px;font:14px/1.5 var(--sans);color:var(--gold);border:1px solid #bca2715e;border-radius:4px;background:#d8af640b}
+.mod-toggle:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--bright);border-color:#d6b1778a;background:#bba26b21}
+.mod-toggle[aria-expanded=true] .ic{transform:rotate(180deg)}
+.battle-tools .subhead{gap:12px}
+@container skills (width >= 725px){
+ .battle-tools{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:9px 14px}
+ .battle-tools .subhead,.battle-tools .effect-tools{display:contents}
+ .battle-tools .subhead .rule{min-width:0}
+ .battle-tools .level-select{grid-column:5;grid-row:1}
+ .battle-tools .forge-level{grid-column:1/-1}
+}
+@media (min-height:600px){
+ .battle-tools{position:sticky;top:0}
+ .battle-tools~* button,.battle-tools~* a{scroll-margin-top:110px}
+ .battle-tools:has(.forge-level)~* button{scroll-margin-top:171px}
+}
+@media(max-width:780px) and (min-height:600px){
+ body:has(.battle-tools) #toTop{display:none}
+ body:has(#toTop:not([hidden])) .battle-top{display:inline-flex}
+ .battle-tools .subhead{gap:6px}
+ .battle-tools .subhead .rule{min-width:0}
+}
+@container skills (width < 450px){
+ .battle-tools .level-select>span{display:none}
+ .battle-tools .level-select .seg button{min-width:26px;padding-inline:6px}
+ .battle-tools .subhead .rule{min-width:0}
+ .battle-tools .battle-top{min-width:30px}
+ .mod-toggle{min-height:34px;margin-left:4px}
+}

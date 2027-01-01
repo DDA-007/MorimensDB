@@ -302,7 +302,11 @@ def named_locations(atlas, stage, battles):
                 yield dict(layout=layout, layout_id=mid, x=x, y=y, options=[node(i) for i in ids])
     elif stage["kind"] == "chain":
         for step, nid in enumerate(stage["chain"], 1):
-            yield dict(step=step, options=[node(nid)])
+            choices = atlas["nodes"][str(nid)].get("node_ids")
+            if choices:
+                yield dict(step=step, random_node_id=nid, options=[node(i) for i in choices])
+            else:
+                yield dict(step=step, options=[node(nid)])
     else:
         for segment, seg in enumerate(stage["segments"], 1):
             for group_id in seg["groups"]:
@@ -323,13 +327,15 @@ def stage_document(atlas, stage):
 
     result = dict(stage, id="stage:" + str(stage["id"]), game_id=stage["id"], type="stage",
                   source_url=SOURCE, snapshot=atlas["meta"]["snapshot"])
+    if stage.get("source_kind") == "game_data":
+        result.update(source_url=atlas["meta"]["game_source"], snapshot=atlas["meta"]["game_snapshot"])
     ids, bids = [], []
     if stage["kind"] == "hex":
         result["layouts"] = {str(i): get("layouts", i) for i in stage["layouts"]}
         result["coordinates"] = atlas["meta"]["coordinates"]
         ids = [k for obj in result["layouts"].values() for cell in obj["cells"] for k in cell[2:]]
     elif stage["kind"] == "chain":
-        ids = stage["chain"]
+        ids = [k for nid in stage["chain"] for k in (nid, *get("nodes", nid).get("node_ids", []))]
     else:
         result["groups"] = {str(g): get("groups", g) for s in stage["segments"] for g in s["groups"]}
         ids = [i for g in result["groups"].values() for o in g["options"] for i in o.get("node_ids", [])]
@@ -366,4 +372,8 @@ def stage_document(atlas, stage):
     result["node_list"] = list(named_locations(atlas, stage, result.get("battles", {})))
     if not result["node_list"]:
         raise ValueError(f"Stage {stage['id']} has no named locations")
+    if stage.get("random_steps"):
+        rolls = [n for n in result["node_list"] if n.get("random_node_id")]
+        if len(rolls) != stage["random_steps"] or any(len(n["options"]) < 2 for n in rolls):
+            raise ValueError(f"Stage {stage['id']} has an incomplete random route")
     return result

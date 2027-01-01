@@ -118,6 +118,7 @@ function detailName(r){
  ${d.forms?ctr('形态',[0,1],Number(form),'form',i=>['神王','诞临'][i]):''}</div>`
 }
 function renderDetail(r,tab,subtab=''){
+ modifiersExpanded=false;
  readFieldRoute(r,tab,subtab);
  derivativeTarget=r.type==='character'&&tab==='skills'&&subtab?findDerivative(r,fold(subtab)):null;
  derivedVariation=derivativeTarget?.index||0;
@@ -147,7 +148,7 @@ function switchTab(tab){
 }
 function renderChapter(){
  const r=active;
- $('#chapter').innerHTML=r.type==='character'?({skills:skillDeck,talents:talentsPanel,stats:statPanel,materials:materialPanel,builds:buildPanel,profile:bioPanel,pvp:pvpPanel,theophany:formPanel}[currentTab])(r):r.type==='wheel'?wheelPanel(r)+experienceBox(r)+itemStory(r.details,'命轮故事')+duelCounterpart(r)+recommendedFor(r):otherPanel(r);
+ $('#chapter').innerHTML=r.type==='character'?({skills:skillDeck,talents:talentsPanel,stats:statPanel,materials:materialPanel,builds:buildPanel,profile:bioPanel,pvp:pvpPanel,theophany:formPanel}[currentTab])(r):r.type==='wheel'?wheelPanel(r)+itemStory(r.details,'命轮故事')+duelCounterpart(r)+recommendedFor(r):otherPanel(r);
 }
 function summaryStats(r){
  return `<dl class="primary-stats">${primaryNames.map((k,i)=>`<div><dt>${icon(['heart','attack','shield'][i],18)} ${statNames[k]}</dt><dd>${num(primary(r)[k])}</dd></div>`).join('')}</dl>`
@@ -234,14 +235,14 @@ function facePreview(key,raw=false,variation=0){
 }
 function skillBox(q,index='',small=false){
  if(q.form_effects)return powerCard(q);
- const s=q.slot,lev=q.family==='passive'?1:q.max_level?talentMax?q.max_level:1:level;
+ const s=q.slot,lev=q.family==='passive'?1:q.max_level?talentLevel(q):level;
  const txt=q.effects?.[Math.min(lev,q.effects.length)-1]||q.description;
  const label=q.potency_label?(s.startsWith('E')?q.potency_label:q.potency_label+' · '+skillLabels[s]):skillLabels[s]||(q.max_level?'天赋  Lv.'+lev:q.family==='passive'?'天赋':q.derived_from?'衍生卡':'');
  const cost=q.cost!=null?`<span class="cost" title="${esc(q.cost_unit||'算力')}"><b>${esc(q.cost)}</b> ${costText(q.cost_unit||'算力')}</span>`:'';
  const keys=keywordChips(q);
  const face=cardFace(q,q.card_label||label);
- return `<article class="skill ${s||''} ${small?'compact':''} ${face?'illustrated':''}"><div class="skill-main">${face}<header>${label&&!face?`<small>${label}</small>`:''}<h4>${esc(titleOf(q))}</h4>${cost}</header>
- <div class="effect">${skillText(q,txt)}</div></div>${conditionRows(q)}${keys||q.id?`<div class="skills-bottom">${keys}${q.id?`<button class="inspect" data-skill="${q.id}" aria-label="查看${esc(titleOf(q))}详情" title="查看技能详情">详情${icon('right',13)}</button>`:''}</div>`:''}</article>`
+ return `<article data-ability="${esc(q.id||'')}" class="skill ${s||''} ${small?'compact':''} ${face?'illustrated':''}"><div class="skill-main">${face}<header>${label&&!face?`<small>${label}</small>`:''}<h4>${esc(titleOf(q))}</h4>${cost}</header>
+ <div class="effect">${skillText(q,txt)}</div></div>${modifierRows(q)}${currentTab==='talents'?affectedActions(q):''}${keys||q.id?`<div class="skills-bottom">${keys}${q.id?`<button class="inspect" data-skill="${q.id}" aria-label="查看${esc(titleOf(q))}详情" title="查看技能详情">详情${icon('right',13)}</button>`:''}</div>`:''}</article>`
 }
 function dimensionalImage(r){
  const item=lookup(r.details.dimensional_image_id);
@@ -257,17 +258,16 @@ function derivedDeck(p){
  const selected=cards.map(q=>cardVersion(q));
  const rule=selected.find(q=>q.card_image_variants?.[q.variation]?.rule_id);
  const deck=items=>`<div class="deck">${items.map(q=>skillBox(q)).join('')}</div>`;
- return (effects.length?subHead('衍生机制')+`<div class="derived-rules">${effects.map(q=>`<article>
+ return (effects.length?subHead('衍生机制')+`<div class="derived-rules">${effects.map(q=>`<article data-ability="${esc(q.id)}">
   <h4><small>${esc(q.slot_label)}</small><button data-skill="${esc(q.id)}" aria-label="查看${esc(q.name_zh)}详情">${esc(q.name_zh)}${icon('right',14)}</button></h4>
-  <div class="effect">${skillText(q,q.effects[0])}</div></article>`).join('')}</div>`:'')+
+  <div><div class="effect">${skillText(q,q.effects[0])}</div>${modifierRows(q)}</div></article>`).join('')}</div>`:'')+
   (cards.length?subHead('衍生卡牌 · '+cards.length,switcher)+(rule?variationRule(rule):'')+deck(selected):'')+
   (options.length?subHead('附加效果 · '+options.length)+deck(options):'')
 }
 function skillDeck(r){
  const p=pve(r),basic=p.cards.filter(s=>['Strike','Defense'].includes(s.slot)),special=p.cards.filter(s=>!basic.includes(s));
- return dimensionalImage(r)+subHead('战斗技能',levelSelect())+`<div class="deck">${[p.exalts[0],...special,...basic].map(q=>skillBox(q)).join('')}</div>`+
- derivedDeck(p)+
- `<div class="hint">点击技能详情查看各等级的基础效果。</div>`
+ return dimensionalImage(r)+modifierControls('战斗技能')+`<div class="deck">${[p.exalts[0],...special,...basic].map(q=>skillBox(q)).join('')}</div>`+
+ standalonePassives(p)+derivedDeck(p)
 }
 function talentsPanel(r){
  if(form){
@@ -314,7 +314,7 @@ function recommendedFor(r){
 }
 function formPanel(r){
  const f=r.details.forms.alternatives[0];
- return dimensionalImage(r)+`<div class="form-lead">${levelSelect()}</div>`+f.skillGroups.map(g=>subHead(g.title_zh)+(g.intro_zh?`<p class="hint">${esc(g.intro_zh)}</p>`:'')+`<div class="deck">${g.entries.map(q=>skillBox(q)).join('')}</div>`).join('')
+ return dimensionalImage(r)+modifierControls('诞临权能')+f.skillGroups.map(g=>subHead(g.title_zh)+(g.intro_zh?`<p class="hint">${esc(g.intro_zh)}</p>`:'')+`<div class="deck">${g.entries.map(q=>skillBox(q)).join('')}</div>`).join('')
 }
 function statPanel(r){
  const stats=pve(r).stats,s=statAt(r),levels=stats.level_snapshots.map(v=>v.level);
@@ -361,9 +361,9 @@ function wheelPanel(r){
  const d=r.details,a=d.enhancement,l=wheelLevel(r);
  if(a.upgradable===false)return subHead('纪念命轮效果')+
   `<article class="wheel-effect"><div class="wheel-stat"><span>${referenceText(d,d.main_stat,l.effect_rank)}</span><b>+${esc(l.main_stat)}</b></div><div class="effect">${referenceText(d,l.effect,l.effect_rank)}</div></article>`;
- return subHead('命轮效果',ctr('命轮效果等级',[0,1,2,3],Math.min(rank,3),'rank',rankLabel))+
+ return subHead('命轮效果',ctr('命轮效果阶数',[0,1,2,3],Math.min(rank,3),'rank',rankLabel))+
  `<article class="wheel-effect"><div class="wheel-stat"><span>${referenceText(d,d.main_stat,l.effect_rank)}</span><b>+${esc(l.main_stat)}</b><small>${rankLabel(rank)}</small></div>
- <div class="effect">${referenceText(d,l.effect,l.effect_rank)}</div><div class="range-head"><label for="refine">强化等级</label><span>${rankLabel(rank)}</span></div><div class="range-row"><button data-op="rank" data-value="${rank-1}" aria-label="强化降低" ${rank?'':'disabled'}>${icon('minus',16)}</button><input type="range" id="refine" min="0" max="15" step="1" value="${rank}"><button data-op="rank" data-value="${rank+1}" aria-label="强化提高" ${rank===15?'disabled':''}>${icon('plus',16)}</button></div><p class="hint">${a.scaling.perLevel==='0'?'此命轮主属性保持不变。':'E0 至 E3 改变效果。E3 之后每强化一级，'+esc(d.main_stat)+'增加 '+esc(a.scaling.perLevel)+'，效果维持 E3。'}</p></article>
+ <div class="effect">${referenceText(d,l.effect,l.effect_rank)}</div><div class="range-head"><label for="refine">叠位等阶</label><span>${rankLabel(rank)}</span></div><div class="range-row"><button data-op="rank" data-value="${rank-1}" aria-label="降低叠位等阶" ${rank?'':'disabled'}>${icon('minus',16)}</button><input type="range" id="refine" min="0" max="15" step="1" value="${rank}"><button data-op="rank" data-value="${rank+1}" aria-label="提高叠位等阶" ${rank===15?'disabled':''}>${icon('plus',16)}</button></div><p class="hint">${a.scaling.perLevel==='0'?'此命轮主属性保持不变。':'前 3 次叠位增强效果。此后每叠位一次，'+esc(d.main_stat)+'增加 '+esc(a.scaling.perLevel)+'，效果维持 E3。'}</p></article>
  ${wheelCards(r,l.effect_rank)}
  ${subHead(a.derived_growth?'衍生牌强化':'效果对照')}<div class="rank-list">${wheelRanks(d,l)}</div>
  <details class="lore"><summary>查看英文效果</summary><p>${esc(resolveEn(a.reference_en,a.parameters,l.effect_rank+1))}</p></details>`
@@ -421,9 +421,9 @@ function dataForCopy(r){
    for(const g of groups){
     out.push('【'+g.title_zh+'】',g.intro_zh||'');
     for(const q of g.entries){
-     const idx=q.max_level?(talentMax?q.max_level:1):Math.min(level,q.effects.length);
+     const idx=q.max_level?talentLevel(q):Math.min(level,q.effects.length);
      out.push(q.name_zh+(q.effects.length>1?' Lv.'+idx:'')+(q.cost!=null?' · '+q.cost+' '+q.cost_unit:'')+'　'+q.effects[idx-1]);
-     if(q.upgrade?.effects)out.push(q.upgrade.name_zh+'　'+q.upgrade.effects[idx-1]);
+     out.push(...copyModifiers(q));
     }
    }
    out.push(groups[0].entries[0].source_url);
@@ -439,12 +439,12 @@ function dataForCopy(r){
    if(q.form_effects){lines.push(powerText(q,false));continue}
    // The same upgrade is indexed as an exalt and as an enlightenment.
    if(k==='exalts'&&q.slot==='OverExalt'&&p.deepening_skills.some(t=>t.slot===q.slot&&t.name_zh===q.name_zh))continue;
-   const i=q.max_level?talentMax?q.max_level:1:Math.min(level,q.effects.length);
+   const i=q.max_level?talentLevel(q):Math.min(level,q.effects.length);
    const keys=(q.keywords||[]).map(t=>t.label+(t.value!=null?' '+t.value:'')).join('、');
    const rule=q.card_image_variants?.[q.variation]?.rule_id;
    if(rule&&!lines.includes(lookup(rule).summary))lines.push(lookup(rule).summary);
    lines.push([q.potency_label,q.slot?.startsWith('E')&&q.potency_label?'':q.slot_label||q.family==='passive'&&'天赋',titleOf(q),q.cost!=null?q.cost+' '+q.cost_unit:'',keys,q.effects.length>1?'Lv.'+i:'',q.effects[i-1]].filter(Boolean).join(' · '))
-   for(const c of q.conditions||[])lines.push(c.condition+' · '+c.effect)
+   lines.push(...copyModifiers(q));
   }
   const image=lookup(r.details.dimensional_image_id);
   if(image)lines.push(image.name+'　'+gearText(image.details.variants[0]));
@@ -463,19 +463,17 @@ function skillDetail(id,variation=derivedVariation){
  if(!base)return;
  const q=cardVersion(base,variation);
  const args=Object.entries(q.effect_args||{}).filter(([,x])=>x.substatBonus);
- const details=q.form_effects?`<div class="power-body" data-shape="${Number(form)}">${powerBody(q,Number(form),0,true)}</div>`:q.effects.map((v,i)=>`<div><strong>${q.effects.length>1?'Lv.'+(i+1):'效果'}</strong><div class="effect">${skillText(q,v)}</div></div>`).join('');
- const upgrades=q.upgrade?.effects;
- const ups=upgrades?upgrades.map((v,i)=>`<div><strong>Lv.${i+1}</strong><div class="effect">${referenceText(q.upgrade,v)}</div></div>`).join(''):(q.upgrades||[]).map(x=>{
-  const found=[...p.enlightens,...p.deepening_skills].find(y=>y.id===x.upgraderId);
-  return found?`<div><strong>${esc(titleOf(found))}</strong><p>${skillText(found,found.effects[Math.min(level,found.effects.length)-1])}</p></div>`:''
- }).join('');
+ const at=Math.min(q.effects.length,q.max_level?talentLevel(q):level)-1;
+ const details=q.form_effects?`<div class="power-body" data-shape="${Number(form)}">${powerBody(q,Number(form),0,true)}</div>`:
+  `<div class="effect current-skill">${q.effects.length>1?'<small>Lv.'+(at+1)+'</small>':''}${skillText(q,q.effects[at])}</div>`;
+ const levels=new Set(q.effects).size>1?`<details class="kw-compare"><summary>各级效果</summary>${keywordLevels(q,q.effects,at,false)}</details>`:'';
  const face=cardFace(q,q.card_label||skillLabels[q.slot]);
- popup(titleOf(q),`<div class="skill-intro">${face}<p class="hint">${esc(q.name_en)}　${esc([q.potency_label,q.slot?.startsWith('E')&&q.potency_label?'':q.slot_label].filter(Boolean).join(' · '))}　${q.cost!=null?esc(q.cost+' '+q.cost_unit):''}</p></div>${q.keywords?.length?'<div class="kw-chips">'+keywordChips(q)+'</div>':''}${q.form_effects?details:'<div class="bill levels">'+details+'</div>'}
- ${variationRule(q)}${conditionRows(q)}${ups?subHead(q.upgrade?.name_zh||'强化效果')+'<div class="bill">'+ups+'</div>':''}
+ popup(titleOf(q),`<div class="skill-intro">${face}<p class="hint">${esc(q.name_en)}　${esc([q.potency_label,q.slot?.startsWith('E')&&q.potency_label?'':q.slot_label].filter(Boolean).join(' · '))}　${q.cost!=null?esc(q.cost+' '+q.cost_unit):''}</p></div>${q.keywords?.length?'<div class="kw-chips">'+keywordChips(q)+'</div>':''}${details}
+ ${variationRule(q)}${conditionRows(q)}${affectedActions(q)}${levels}
  ${args.length?`<p class="hint">属性加成　${args.map(([k,a])=>bonusReference(a.substatBonus)).join('、')}</p>`:''}
  ${talentCost(q)}
  ${q.flavor?`<details class="lore"><summary>卡牌故事</summary><p>${esc(q.flavor)}</p></details>`:''}
- <details class="lore"><summary>英文对照</summary><p>${esc(resolveEn(q.description_en,q.effect_args,q.max_level?(talentMax?q.max_level:1):level))}</p></details>
+ <details class="lore"><summary>英文对照</summary><p>${esc(resolveEn(q.description_en,q.effect_args,q.max_level?talentLevel(q):level))}</p></details>
  ${link(q.source_url,'SKeyDB')}`,'wide')
 }
 let comparedId='';
@@ -521,6 +519,7 @@ function changeRelicVersion(link){
 }
 function detailClick(el,event){
  const d=el.dataset,a=d.action,r=active;
+ if(d.modifier){selectModifier(el);return}
  if(d.field){fieldClick(el);return}
  if(a==='zoom'&&!form&&r.details.illustration){gallery(r);return}
  if(d.relicVersion&&r.type==='relic'&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
@@ -541,6 +540,17 @@ function detailClick(el,event){
  if(d.op){
   const n=Number(d.value);
   if(d.op==='level')level=n;
+  if(d.op==='toggleModifiers')modifiersExpanded=!modifiersExpanded;
+  if(d.op==='starEffects'){
+   if(!!n===starEffects)return;
+   starEffects=!!n;
+   modifierChoices.clear()
+  }
+  if(d.op==='forge')forgeLevel=n;
+  if(['toggleModifiers','starEffects','forge','level'].includes(d.op)){
+   updateBattleTools(d.op);
+   return
+  }
   if(d.op==='derivedVariation'){
    derivedVariation=n;
    if(derivativeTarget?.q.card_image_variants?.[n]?.game_skill_id){
@@ -551,7 +561,7 @@ function detailClick(el,event){
    $('#chapter [data-op="derivedVariation"][aria-pressed=true]').focus({preventScroll:true});
    return
   }
-  if(d.op==='maxTalent')talentMax=!!n;
+  if(d.op==='maxTalent'){talentMax=!!n;forgeLevel=n?10:1}
   if(d.op==='build')buildChoice=n;
   if(d.op==='account'){updateGear(accountLevel+n);return}
   if(d.op==='movie'){playGameVideo(n);return}

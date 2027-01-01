@@ -150,6 +150,7 @@ function wheelRouteFocus(r,part){
  el.scrollIntoView({block:'center'});
 }
 function conditionRows(q,tier){
+ if(q.modifiers?.length)return modifierRows(q,true);
  return (q.conditions||[]).map(row=>`<div class="kw-condition"><strong>${referenceText(q,row.condition,tier)}</strong><div class="effect">${referenceText(q,row.effect,tier)}</div></div>`).join('')
 }
 function keywordDefinitions(scope,tier,entries){
@@ -178,7 +179,7 @@ function referenceCardView(target,tier,variation=derivedVariation){
  const {owner,group}=target,wheel=group==='wheel_card';
  const q=cardVersion(target.q,variation);
  const name=q.name||q.name_zh;
- const at=wheel?Math.min(3,tier??0):q.max_level?(talentMax?q.effects.length-1:0):Math.min(q.effects.length,level)-1;
+ const at=wheel?Math.min(3,tier??0):q.max_level?talentLevel(q)-1:Math.min(q.effects.length,level)-1;
  const multi=new Set(q.effects).size>1;
  const derived=group==='derived_cards'||group==='derived_effects';
  const page=wheel?wheelCardRoute(owner,q)+'/e-'+at:route(owner)+(group==='forms'?'/theophany':/talents|enlightens|deepening_skills/.test(group)?'/talents':derived?'/skills/'+(q.game_skill_id||q.game_state_id||q.id):'/skills');
@@ -193,7 +194,7 @@ function referenceCardView(target,tier,variation=derivedVariation){
  const from=origin?`<div class="kw-from">源自 ${referenceButton(origin.id,origin.name_zh)}</div>`:'';
  const switcher=q.variation!=null?`<div class="seg face-variants" role="group" aria-label="卡牌形态">${q.card_image_variants.map((v,i)=>`<button data-ref-variation="${i}" aria-pressed="${q.variation===i}">${esc(v.label)}</button>`).join('')}</div>`:'';
  return [name,`<div class="kw-summary">${art}<div>${switcher}<div class="kw-meta">${cost}${esc(subtitle)}${!wheel&&multi?' · Lv.'+(at+1):''}</div>${text}${variationRule(q)}
- ${chips?'<div class="kw-chips">'+chips+'</div>':''}${from}</div></div>${conditionRows(q,tier)}${variants}${referenceLink(page,owner.name+' · '+(wheel?'命轮详情':'唤醒体档案'))}`]
+ ${chips?'<div class="kw-chips">'+chips+'</div>':''}${from}</div></div>${conditionRows(q,tier)}${affectedActions(q)}${variants}${referenceLink(page,owner.name+' · '+(wheel?'命轮详情':'唤醒体档案'))}`]
 }
 function switchReferenceFace(index){
  const target=referenceTargets.get(modal.dataset.currentRef);

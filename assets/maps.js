@@ -117,6 +117,7 @@ function renderStageList(reveal=false){
  box.scrollTop=reveal&&on?on.offsetTop-box.offsetTop-box.clientHeight/2+on.offsetHeight/2:0;
 }
 function stageCaption(s){
+ if(s.random_steps)return s.chapter+' · 随机路线 · 难度 '+s.difficulty;
  if(s.category==='无光之境')return '第 '+s.floor+' 层'+(s.variant?' · 轮转 '+s.variant:' · 间隙');
  if(s.category==='日常挑战'&&s.style)return s.chapter+' · 风格 '+s.style+' · 难度 '+s.difficulty;
  if(s.category==='融灾'&&s.label.startsWith('G'))return s.chapter;
@@ -206,12 +207,16 @@ function goStagePage(n){
 }
 function setStageFilter(k,value){
  stageFilter[k]=value;
+ if(k==='chapter'&&stageFilter.category==='日常挑战'){
+  stageFilter.style=stageFilter.number='';
+ }
  if(k==='chapter'&&stageFilter.category==='主线')stageFilter.part='';
  if(k==='difficulty'&&!value)stageFilter.manic='';
  updateStageFilters();
  findStages(k);
 }
 function mapInput(el){
+ if(el.id==='draw-search'){filterCandidates(el.value);return}
  if(el.id==='node-search'){listMatchingNodes(el.value);return}
  if(el.id!=='search')return;
  stageFilter.word=el.value;stageFilter.enemy='';stageFilter.eventId=stageFilter.monster=stageFilter.relic=0;
@@ -252,7 +257,13 @@ function mapClick(el){
  if(a==='clear'){$('#search').value=stageFilter.word=stageFilter.enemy='';stageFilter.eventId=stageFilter.monster=stageFilter.relic=0;findStages();$('#search').focus()}
  if(a==='reset-map'){stageFilter=defaultStageFilter();$('#search').value='';updateStageFilters();findStages()}
  if(d.stage)chooseStage(stageIndex.get(+d.stage),true);
- if(d.pick!=null){selectCell(+d.pick);rememberNode()}
+ if(d.pick!=null){
+  selectCell(+d.pick);rememberNode();
+  if(stage.random_steps){
+   const gap=$('#map-detail').getBoundingClientRect().top+150-innerHeight;
+   if(gap>0)window.scrollBy(0,Math.min(gap,Math.max(0,el.getBoundingClientRect().top-12)))
+  }
+ }
  if(d.legend){
   const options=mapNodes.map((cell,i)=>cell.options.some(v=>v.name===d.legend)?i:-1).filter(i=>i>=0);
   selectCell(options.find(i=>i>mapSelection)??options[0]);rememberNode();
@@ -312,7 +323,7 @@ function rememberNode(){
 }
 function cellButton(i,css=''){
  const {options,coord}=mapNodes[i],name=options[0].name,[tone,glyph]=nodeStyle(name);
- const title=coord+' · '+nodeSummary(mapNodes[i]);
+ const title=coord+' · '+nodeCaption(mapNodes[i]);
  const where=Object.entries(mapNodes[i].location).map(([k,v])=>'data-'+k.replace('_','-')+'="'+v+'"').join(' ');
  return `<button data-pick="${i}" ${where} class="map-node tone-${tone}" aria-label="${esc(title)}" title="${esc(title)}" style="${css}" aria-pressed="false"><span>${icon(glyph,22)}${options.length>1?'<b>'+options.length+'</b>':''}</span></button>`;
 }
@@ -340,9 +351,9 @@ function hexLayout(){
  return `<div class="hex-box" style="--zoom:${mapScale};--width:${w};--height:${h}"><div class="hex-plane">${markup}</div></div>`
 }
 function chainLayout(){
- return `<div class="chain">${stage.chain.map((id,i)=>{
- const index=makeCell([nodeInfo(id)],'第 '+(i+1)+' 步',{step:i+1});
- return `<div class="chain-item"><small>${String(i+1).padStart(2,'0')}</small>${cellButton(index)}<span>${esc(mapNodes[index].options[0].name)}</span></div>`
+ return `<div class="chain${stage.random_steps?' random-chain':''}">${stage.chain.map((id,i)=>{
+ const index=makeCell((atlas.nodes[id].node_ids||[id]).map(nodeInfo),'第 '+(i+1)+' 步',{step:i+1});
+ return `<div class="chain-item"><small>${String(i+1).padStart(2,'0')}</small>${cellButton(index)}<span>${esc(mapNodes[index].options[0].name.replace('首领战特殊事件','首领事件'))}</span></div>`
  }).join('')}</div>`
 }
 function branchOptions(o){return o.node_ids?o.node_ids.map(nodeInfo):[o]}
@@ -364,7 +375,7 @@ function drawStage(params=null,focus=false){
  mapNodes=[];
  const hex=stage.kind==='hex';
  const layout=hex?hexLayout():stage.kind==='chain'?chainLayout():branchLayout();
- $('#stage-view').innerHTML=`${stageHeading()}${initialStrip(stage)}<div class="map-canvas"><div class="chart-label"><span>${icon(hex?'grid':'map',16)} ${mapKinds[stage.kind]} · ${mapNodes.length} 个节点</span><span>${btn('node-list','节点一览','list','quiet')}${hex?'<button data-action="enlarge" aria-pressed="false">'+icon('plus',16)+'放大</button>':''}</span></div>${layout}</div>${stageLegend()}<section id="map-detail" aria-live="polite"></section><div class="map-note"><span>${mapNodes.some(m=>m.options.length>1)?'角标表示该格的候选节点数。':''}点击图例依次定位。</span>${btn('node-copy','复制节点','copy','quiet')}</div>`;
+ $('#stage-view').innerHTML=`${stageHeading()}${initialStrip(stage)}<div class="map-canvas"><div class="chart-label"><span>${icon(hex?'grid':'map',16)} ${stage.random_steps?'随机路线':mapKinds[stage.kind]} · ${mapNodes.length} 个节点</span><span>${btn('node-list','节点一览','list','quiet')}${hex?'<button data-action="enlarge" aria-pressed="false">'+icon('plus',16)+'放大</button>':''}</span></div>${layout}</div>${stageLegend()}<section id="map-detail" aria-live="polite"></section><div class="map-note"><span>${mapNodes.some(m=>m.options.length>1)?'角标表示该格的候选节点数。':''}点击图例依次定位。</span>${btn('node-copy','复制节点','copy','quiet')}</div>`;
  if(params){
   mapSelection=mapNodes.findIndex(m=>Object.entries(m.location).every(([key,n])=>Number(params.get(key)??(key==='layout'?1:0))===n));
   if(mapSelection<0){
@@ -428,12 +439,46 @@ function displayOptions(node){
  }
  return [...seen.values()]
 }
+function candidatePanel(node){
+ const first=node.options[0],events=!!first.event_id,[tone,ic]=nodeStyle(first.name);
+ const placeholder=events?'查找事件或选项':'查找敌人';
+ const cards=node.options.map((o,i)=>{
+  const serial=`<small>${String(i+1).padStart(2,'0')}</small>`;
+  if(events){
+   const e=atlas.events[o.event_id],id=o.event_ids.includes(stageFilter.eventId)?stageFilter.eventId:o.event_id;
+   const choices=e.choices.map(c=>c.label).join(' · ');
+   return `<button data-candidate data-open-event="${id}" aria-haspopup="dialog" title="${esc(choices)}" data-find="${esc(choices)}">${serial}<span>${esc(e.name)}</span>${icon('right',14)}</button>`
+  }
+  const foes=new Map();
+  for(const bid of o.battles)for(const [id] of atlas.battles[bid].enemies)foes.set(id,(foes.get(id)||0)+1);
+  return `<div data-candidate>${serial}<div>${[...foes].map(([id,n])=>{
+   const m=atlas.enemies[id],chosen=stageFilter.monster?id===stageFilter.monster:m.name===stageFilter.enemy;
+   return `<button data-enemy="${id}" aria-haspopup="dialog" class="${chosen?'foe-match':''}">${enemyFace(m)}<span>${esc(m.name)}${n>1?' × '+n:''}</span></button>`
+  }).join('')}</div></div>`
+ }).join('');
+ return `<section class="draw-pool"><div class="draw-head"><h3 class="tone-${tone}">${icon(ic,21)} ${esc(node.coord)} · ${esc(first.name)}</h3>
+  <span id="draw-total">随机候选 · ${node.options.length} ${events?'项':'组'}</span>
+  <label>${icon('search',16)}<input id="draw-search" type="search" autocomplete="off" aria-label="${placeholder}" placeholder="${placeholder}"></label>
+ </div><div class="draw-grid${events?' draw-events':''}">${cards}</div><p class="hint" hidden>没有符合条件的候选。</p></section>`
+}
+function filterCandidates(word){
+ const terms=word.split(/\s+/).map(fold).filter(Boolean);
+ const list=$$('[data-candidate]');let count=0;
+ for(const el of list){
+  const text=fold(el.textContent+' '+(el.dataset.find||''));
+  el.hidden=!terms.every(term=>text.includes(term));
+  if(!el.hidden)count++
+ }
+ $('#draw-total').textContent=terms.length?`候选 · ${count} / ${list.length}`:`随机候选 · ${count} ${list[0]?.dataset.openEvent?'项':'组'}`;
+ $('.draw-pool .hint').hidden=count>0
+}
 function selectCell(index){
  const node=mapNodes[index];if(!node)return;
  mapSelection=index;
  for(const el of $$('[data-pick]'))el.setAttribute('aria-pressed',+el.dataset.pick===index);
  for(const el of $$('[data-legend]'))el.setAttribute('aria-pressed',node.options.some(o=>o.name===el.dataset.legend));
- $('#map-detail').innerHTML=displayOptions(node).map(({option:o,count},i)=>{
+ const pool=stage.random_steps&&node.options.length>1;
+ $('#map-detail').innerHTML=pool?candidatePanel(node):displayOptions(node).map(({option:o,count},i)=>{
   const [tone,ic]=nodeStyle(o.name);
   const desc=o.text&&o.text===o.title?'':o.text||atlas.node_types[o.type]?.[1]||'';
   const title=o.event_id&&o.name!==o.title?o.name+' · '+o.title:o.title||o.name;
@@ -465,7 +510,10 @@ function namedMapNodes(s=stage){
  };
  const entry=id=>detailed(nodeInfo(id));
  if(s.kind==='hex')return s.layouts.flatMap((layout_id,j)=>atlas.layouts[layout_id].cells.map(([x,y,...ids])=>({layout:j+1,layout_id,x,y,options:ids.map(entry)})));
- if(s.kind==='chain')return s.chain.map((id,j)=>({step:j+1,options:[entry(id)]}));
+ if(s.kind==='chain')return s.chain.map((id,j)=>{
+  const choices=atlas.nodes[id].node_ids;
+  return choices?{step:j+1,random_node_id:id,options:choices.map(entry)}:{step:j+1,options:[entry(id)]}
+ });
  return s.segments.flatMap((segment,j)=>segment.groups.flatMap(group_id=>{
   const group=atlas.groups[group_id];
   return group.options.map((o,i)=>({segment:j+1,segment_name:segment.name,random_branch:segment.random,group_id,group_name:group.name,step:i+1,...(o.random_node_id?{random_node_id:o.random_node_id}:{}),options:branchOptions(o).map(detailed)}))
@@ -495,7 +543,7 @@ function exportStage(){
  const layouts=subset(atlas.layouts,stage.layouts||[]);
  const nodeIds=stage.chain||Object.values(layouts).flatMap(v=>v.cells.flatMap(c=>c.slice(2)));
  const branchIds=Object.values(groups).flatMap(g=>g.options.flatMap(o=>o.node_ids||[]));
- const nodes=subset(atlas.nodes,[...nodeIds,...branchIds]);
+ const nodes=subset(atlas.nodes,[...nodeIds,...branchIds,...nodeIds.flatMap(id=>atlas.nodes[id].node_ids||[])]);
  const options=[...Object.values(nodes),...Object.values(groups).flatMap(g=>g.options)];
  const node_types=subset(atlas.node_types,options.map(v=>v.type));
  const battles=subset(atlas.battles,options.flatMap(v=>v.battles||(v.battle?[v.battle]:[])));
@@ -508,7 +556,9 @@ function exportStage(){
  if(band)data.selected_difficulty={...band,account_level:accountLevel};
  if(stage.event_ids)data.events=eventsForStage(node_list,selection);
  if(stage.resonance_group)data.resonances=atlas.resonances[stage.resonance_group];
- return {...data,id:'stage:'+stage.id,game_id:stage.id,type:'stage',game_snapshot:atlas.meta.game_snapshot,node_list,selection,layout_ids:stage.layouts,layouts,groups,nodes,node_types,battles,enemies,base_stats:atlas.base_stats[band?.stats_id||stage.stats_id],source_url:atlas.meta.source,snapshot:atlas.meta.snapshot,meta:{source:atlas.meta.source,snapshot:atlas.meta.snapshot,coordinates:atlas.meta.coordinates,base_stats:atlas.meta.base_stats}}
+ const source=stage.source_kind==='game_data'?atlas.meta.game_source:atlas.meta.source;
+ const snapshot=stage.source_kind==='game_data'?atlas.meta.game_snapshot:atlas.meta.snapshot;
+ return {...data,id:'stage:'+stage.id,game_id:stage.id,type:'stage',game_snapshot:atlas.meta.game_snapshot,node_list,selection,layout_ids:stage.layouts,layouts,groups,nodes,node_types,battles,enemies,base_stats:atlas.base_stats[band?.stats_id||stage.stats_id],source_url:source,snapshot,meta:{source,snapshot,coordinates:atlas.meta.coordinates,base_stats:atlas.meta.base_stats}}
 }
 function encounterNames(o,positions=false){
  return o.battles.map(bid=>atlas.battles[bid].enemies.map(([id,pos])=>atlas.enemies[id].name+(positions?'〔站位 '+pos+'〕':'')).join('、')).join(' 或 ')
@@ -519,10 +569,13 @@ function nodeSummary(n,positions=false){
   return (o.title&&o.title!==o.name?o.name+' · '+o.title:o.name)+(foes?'（'+foes+'）':'')+(count>1?'（'+count+' 个同类候选）':'')
  }).join(' 或 ')
 }
+function nodeCaption(n){
+ return n.options.length>5?n.options[0].name+' · '+n.options.length+' 个候选':nodeSummary(n)
+}
 function stageText(index){
  const s=stage;
  const label=[s.name,s.category,stageCaption(s),'#'+s.id].join('　');
- const place=mapKinds[s.kind]+(s.kind==='hex'?' · 布局 '+(mapLayout+1)+' · 横坐标向右，纵坐标向上':s.kind==='branch'?' · 当前选择的分支':'');
+ const place=(s.random_steps?'随机路线':mapKinds[s.kind])+(s.kind==='hex'?' · 布局 '+(mapLayout+1)+' · 横坐标向右，纵坐标向上':s.kind==='branch'?' · 当前选择的分支':'');
  const nodes=index==null?mapNodes:[mapNodes[index]];
  const rows=nodes.map(n=>n.coord+'　'+nodeSummary(n,true)+(index==null?'':'\n'+[...new Set(n.options.map(o=>o.text||atlas.node_types[o.type]?.[1]).filter(Boolean))].join('\n')));
  if(index!=null)for(const id of new Set(nodes[0].options.map(o=>o.event_id).filter(Boolean))){
@@ -533,7 +586,7 @@ function stageText(index){
   const {v,group:g}=initialVersion(item);
   return ['初始造物　'+item.name+'（'+relicLabel(v)+'）　'+gearText(v),...(g?g.bonuses.map(b=>g.name+' '+b.pieces+' 件　'+gearText(b)):[])].join('\n')
  });
- return [label,...initial,place,...rows,'来源　'+atlas.meta.source].join('\n')
+ return [label,...initial,place,...rows,'来源　'+(s.source_kind==='game_data'?atlas.meta.game_source:atlas.meta.source)].join('\n')
 }
 function showNodeList(){
  popup('节点一览',`<div class="node-lookup"><label>${icon('search')}<input id="node-search" type="search" autocomplete="off" aria-label="搜索本关节点" placeholder="节点、事件、敌人或坐标"></label><span id="node-total" aria-live="polite"></span></div><div id="node-results"></div>`,'wide node-index');
@@ -548,7 +601,7 @@ function listMatchingNodes(word){
   const summary=nodeSummary(n),text=fold([n.coord,summary,...events].join(' '));
   if(xy&&stage.kind==='hex'?n.coord!==`坐标 (${+xy[1]}, ${+xy[2]})`:!parts.every(k=>text.includes(k)))continue;
   const [tone,glyph]=nodeStyle(n.options[0].name);
-  matches.push(`<button class="tone-${tone}" data-locate="${i}" aria-current="${i===mapSelection}">${icon(glyph)}<span><small>${esc(n.coord)}</small>${esc(summary)}</span>${icon('right',15)}</button>`)
+  matches.push(`<button class="tone-${tone}" data-locate="${i}" aria-current="${i===mapSelection}">${icon(glyph)}<span><small>${esc(n.coord)}</small>${esc(nodeCaption(n))}</span>${icon('right',15)}</button>`)
  }
  $('#node-total').textContent=matches.length+' / '+mapNodes.length;
  $('#node-results').innerHTML=matches.join('')||'<p class="hint">没有找到匹配的节点。</p>'

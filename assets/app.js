@@ -12,8 +12,8 @@ for(const r of records){
  pieces.push(...fieldWords(r));
  if(d.sprite_viewer)pieces.push(...(d.sprite_viewer.actions||[]),...(d.sprite_viewer.alternate?.actions||[]),...(d.local_video||[]).map(v=>v.label));
  if(p)for(const g of pveSections)for(const q of p[g]||[])pieces.push(...skillTerms(q),q.potency_id,q.talent_group_id,q.description,
-  ...(q.conditions||[]).flatMap(c=>[c.condition,c.effect]),...(q.keywords||[]).map(k=>k.label));
- if(d.forms)for(const f of d.forms.alternatives)for(const g of [...f.skillGroups,...f.upgradeGroups])for(const q of g.entries)pieces.push(f.name_zh,f.name,q.name_zh,q.name_en,q.title,q.description,q.game_skill_id,...(q.aliases||[]),...(q.keywords||[]).map(k=>k.label));
+  ...modifierTerms(q),...(q.conditions||[]).flatMap(c=>[c.condition,c.effect]),...(q.keywords||[]).map(k=>k.label));
+ if(d.forms)for(const f of d.forms.alternatives)for(const g of [...f.skillGroups,...f.upgradeGroups])for(const q of g.entries)pieces.push(f.name_zh,f.name,q.name_zh,q.name_en,q.title,q.description,q.game_skill_id,...modifierTerms(q),...(q.aliases||[]),...(q.keywords||[]).map(k=>k.label));
  for(const card of duelCards(r))pieces.push(...duelWords(card));
  if(isDuel(r.type))pieces.push('相位对弈',d.topic,...(d.owner_ids||[]).map(id=>lookup(id)?.name));
  pieces.push(d.traphase_role_en,d.classification_zh,d.realm_label,d.acquisition_group,...(d.categories_zh||[]));

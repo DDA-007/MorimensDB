@@ -460,6 +460,14 @@ window.MORIMENS_PART("map_guides",
 "49342":{"description":"胚珠是隐秘的前奏。\n新的孕育尚未发生，新的种子尚未成型，奇迹仍在孕育之中。","rewards":{"normal":[{"item_id":49662,"name_zh":"丰穰种核","quantity":936},{"item_id":9619,"name_zh":"千面印章","quantity":27},{"item_id":9556,"name_zh":"经验","quantity":120}]}},
 "49341":{"description":"胚珠是隐秘的前奏。\n新的孕育尚未发生，新的种子尚未成型，奇迹仍在孕育之中。","rewards":{"normal":[{"item_id":49663,"name_zh":"丰穰种核","quantity":1008},{"item_id":9619,"name_zh":"千面印章","quantity":30},{"item_id":9556,"name_zh":"经验","quantity":120}]}},
 "70093":{"description":"胚珠是隐秘的前奏。\n新的孕育尚未发生，新的种子尚未成型，奇迹仍在孕育之中。","rewards":{"normal":[{"item_id":70145,"name_zh":"丰穰种核","quantity":1080},{"item_id":9619,"name_zh":"千面印章","quantity":33},{"item_id":9556,"name_zh":"经验","quantity":120}]}},
-"70092":{"description":"胚珠是隐秘的前奏。\n新的孕育尚未发生，新的种子尚未成型，奇迹仍在孕育之中。","rewards":{"first_clear":[{"item_id":48700,"name_zh":"丰穰种核","quantity":2400},{"item_id":74143,"name_zh":"群星余梦","quantity":1}]}}
+"70092":{"description":"胚珠是隐秘的前奏。\n新的孕育尚未发生，新的种子尚未成型，奇迹仍在孕育之中。","rewards":{"first_clear":[{"item_id":48700,"name_zh":"丰穰种核","quantity":2400},{"item_id":74143,"name_zh":"群星余梦","quantity":1}]}},
+"75176":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":75}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":300}]}},
+"75144":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":100}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":400}]}},
+"74989":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":125}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":500}]}},
+"75180":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":150}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":600}]}},
+"75179":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":175}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":700}]}},
+"75213":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":200}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":800}]}},
+"75008":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":225}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":900}]}},
+"75260":{"description":"星光只是无数遥远灾难留下的余辉。可人们仍抬头仰望，将它们称作希望。","rewards":{"normal":[{"item_id":156780,"name_zh":"深潜经验·星辰篇","quantity":250}],"daily":[{"item_id":9542,"name_zh":"融蚀之珠","quantity":900}]}}
 }
 );

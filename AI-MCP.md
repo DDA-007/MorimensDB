@@ -32,6 +32,8 @@ python query.py --type stage --category 无光之境 --zone 深海之遗 --serie
 python query.py --type stage --category 融灾 --period 76 --difficulty 癫狂
 python query.py --id stage:34718 --layout 2 --x 6 --y 3
 python query.py --id stage:70936 --step 2
+python query.py --id stage:75176 --step 3
+python query.py --id stage:75176 --step 15
 python query.py --id stage:129163 --segment 3 --group-id 129137 --step 1
 ```
 
@@ -49,7 +51,7 @@ python query.py "名家打字机" --type event
 python query.py --id stage:129163 --segment 3 --group-id 129137 --step 3
 ```
 
-- 3,351 个关卡引用了 1,608 条事件记录，包括后续剧情。事件入口与分支可能同名，按编号区分。`morimens_search` 的 `event_id` 可反查出现该事件的关卡。在 `morimens_stage_nodes` 中用 `keyword` 搜索入口名或事件编号。
+- 3,141 个关卡引用了 1,596 条事件记录，包括后续剧情。事件入口与分支可能同名，按编号区分。`morimens_search` 的 `event_id` 可反查出现该事件的关卡。在 `morimens_stage_nodes` 中用 `keyword` 搜索入口名或事件编号。
 - 读取 `event:151115` 的 `choices`，选择「一同祷告」后沿 `next_event` 读取 `event:151241`。`story` 提供事件正文，`choices` 提供各个选项的名称、效果、显示条件 `visible_when`、选择条件 `condition` 与补充效果 `notes`。同一 `index` 可能因条件不同产生多条记录。`relics` 仅链接已知具体版本的造物，随机掉落按描述理解。
 - 造物的 `variants[].event_sources` 给出来源事件与选择路径 `steps`，`relic_sources` 和 `grants` 表明造物间的授予关系与回合。网页的关卡 JSON 包含本关的 `events`，离线数据库用 `stage_events` 关联关卡与事件，用 `event_choices` 读取选项。
 
@@ -58,10 +60,11 @@ python query.py --id stage:129163 --segment 3 --group-id 129137 --step 3
 - 关卡文件的 `node_list` 逐位置列出中文节点。网页导出还带 `selection`，其中包含当前选点的坐标或步骤、候选内容和回到该位置的相对页面地址。命令行的节点查询及 MCP 的 `morimens_stage_nodes` 直接返回 `items`。
 - `kind=hex` 使用 `layout` 布局序号，从 1 开始。`layout_id` 为原始编号。不要根据 JSON 对象键的排序推断布局顺序。横坐标 `x` 从 1 到 13 向右递增，纵坐标 `y` 从 1 到 8 向上递增，奇数行右移半格。未指定布局时，同一坐标会逐布局返回。
 - 六边格查坐标时会区分 `node`、`wall`、`unmarked`。`adjacent` 只列几何相邻格。空白格没有明确的可通行标记。门锁、单行密道、隧道方向和进入条件需要另行核实。六边格位置在数组中的顺序不代表行走顺序。
-- `kind=chain` 的 `step` 从 1 开始按顺序读取。`kind=branch` 先按 `segment` 分段，再按 `group_id` 选组，`step` 为组内顺序。`random_branch=true` 表示该段存在随机分支。不要把不同组串成一条必经路线。`random_node_id` 标明组内随机节点的原始编号，其 `options` 按顺序展开可选战斗或事件。
+- `kind=chain` 的 `step` 从 1 开始按顺序读取。星辰篇幻梦深潜 1 至 9 档的 `route_id=159058`，共 15 步。带 `random_node_id` 的 9 步各有 20 个候选，实战每步只遇到其中一个。`nodes` 保留候选节点原始编号，`node_list` 将每个候选展开成具名事件或敌人阵容。
+- `kind=branch` 先按 `segment` 分段，再按 `group_id` 选组，`step` 为组内顺序。`random_branch=true` 表示该段存在随机分支。不要把不同组串成一条必经路线。`random_node_id` 标明组内随机节点的原始编号，其 `options` 按顺序展开可选战斗或事件。
 - 每个位置的 `options` 包含节点名 `name`、类型 `type_id`、说明 `description`，有数据时含 `node_id`、事件名 `title` 和 `battles`。同格多个选项或多场候选战斗需要分别列出。相同记录按来源顺序保留，无法从重复次数推断实际概率。事件节点的 `event_id` 是入口编号，`event_ids` 列出该入口与后续分支。列车指令节点沿用所在组的名称，如「一阶段开启共鸣」。
 - 战斗中的 `enemies` 是同一队敌人，每个敌人的 `position` 是来源站位编码，可能为负数。它与地图的 `x,y` 分属两套坐标。只依据已有内容解释，不把缺少数据的数值当 0。
-- 网页与 AI 均含 5,132 关、73,498 个位置、81,511 条候选。已排除测试、未开放及未来关卡。关卡的 `snapshot` 是地图底表日期，`game_snapshot` 是战斗数据和开放范围的校订日期。
+- 网页与 AI 均含 4,920 关、68,149 个位置、77,678 条候选。已排除测试、未开放及未来关卡。关卡的 `snapshot` 是地图底表日期，`game_snapshot` 是战斗数据和开放范围的校订日期。
 
 可直接给 AI 这段要求。
 
@@ -73,6 +76,9 @@ python query.py --id stage:129163 --segment 3 --group-id 129137 --step 3
 python query.py --stats
 python query.py "神王图鲁" --type character
 python query.py "覆世狂澜" --type skill --level 6 --limit 1
+python query.py --id character:awakener-0021 --section modifiers --level 6
+python query.py --id derived.xu.betroth --section effect --level 6
+python query.py --id enlighten.goliath.giants-grip --section modifiers
 python query.py --id character:awakener-0063 --section cards --level 6
 python query.py --id character:awakener-0063 --section forms --level 6
 python query.py --id form.theophany.departure.morimens --section effect --level 6
@@ -88,9 +94,14 @@ python query.py --id enemy:300c-32-34-300d --section map_encounters
 | 需要的内容 | 选择的 `section` |
 | --- | --- |
 | 常规战斗 | `cards`、`exalts`、`derived_cards`、`derived_effects`，或用 `skills` 一起读取。`talents`、`enlightens` 和 `deepening_skills` 单独查，`forms` 含诞临权能和强化。 |
+| 条件效果 | `modifiers` 以角色或单个技能为入口。用启灵或天赋 ID 可反查受影响的技能，`source_id` 指向来源，`target_id` 指向目标。 |
 | 培养与档案 | `stats`、`materials`、`profile`、`animation`、`related`、`builds`。`pvp` 返回相位对弈资料。 |
 | 命轮 | `effect` 或 `enhancement`。`level=0..3` 对应 E0 至 E3，`4..15` 对应 E3 + 1 至 E3 + 12。`recommended_for` 反查社区推荐。 |
 | 其他 | 密契用 `sets`，刻印用 `variants`，造物和钥令用 `effect` 或 `variants`，怪物用 `map_encounters`。 |
+
+卡牌和技能的 `effect` 是该等级的基础说明，`modifiers` 逐条记录生效条件，不能把它们直接相加。`trigger` 区分 `E1` 到 `E3`、`OverExalt`（+4）、`AbsoluteAxiom`（+12）、`Talent`、`Rouse` 和 `Soulforge`。`included=true` 表示这一项已经计入原牌面。旧字段 `conditions` 和 `upgrade` 含相同分支时，以 `modifiers` 为准。角色级被动另见 `details.pve_profile.battle_passive_ids`。
+
+`level_axis=skill` 随技能等级取值，`fixed` 表示固定文案。`Soulforge` 只在星辰篇生效，`level_axis=talent` 独立保留灵塑适性 1 至 10 级。`changes` 列出可直接对照的前后值。未选等级时，`before` 和 `after` 中的数组从技能 1 级开始排列，字符串代表固定值。普通与超限的狂气对照使用基础狂气，额外改变狂气消耗的战斗效果另行结算。
 
 属性快照支持 1 级和 10 至 90 的整十等级，升格材料覆盖上限 10 至 60。指令卡及狂气爆发等级通常为 1 至 6，天赋以各自的 `max_level` 为准。`level_independent` 表示固定效果。超限爆发可能同时出现在 `exalts` 和 `deepening_skills`，不要重复叠加。`forms` 和常态数值分开计算。诞临「忘却前夜」在 6 级为 8,000%，启灵 Ⅲ 强化后为 24,000%，强化结果与基础值不能相加。
 
@@ -207,11 +218,12 @@ python query.py --id glossary:realm-aequor-advanced --section realm_rules
 python query.py --id character:awakener-0001 --section affinity --level 3
 python query.py --id story:11216
 python query.py --id covenant_piece:9867
-python query.py --id wheel:wheel-0001 --section experience --level 60
+python query.py --id character:awakener-0001 --section experience --level 60
+python query.py --id wheel:wheel-0001 --section enhancement --level 15
 python query.py --id mode:traphase --section seasons
 ```
 
-`experience` 的 `level` 指目标等级。`total_from_1` 是从 1 级升到该等级的总经验。两个目标的累计值相减即区间消耗。未指定目标时，`cost_by_current_level[0]` 代表 1 升 2。纪念命轮仅有固定基础效果，`upgradable=false`，没有升级经验。`mode:traphase` 的 `arena` 记录赛季、段位和训练阵容。赛季标记 `current` 以 `as_of` 的 UTC+8 日期为准，旧版 S31 之后预组与轮选分别编号。
+`experience` 仅用于唤醒体，`level` 指目标等级。`total_from_1` 是从 1 级升到该等级的总经验。两个目标的累计值相减即区间消耗。未指定目标时，`cost_by_current_level[0]` 代表 1 升 2。命轮没有经验等级。`enhancement` 的 0 至 15 表示叠位等阶，前 3 次增强效果，后 12 次提升属性。纪念命轮固定为 `upgradable=false`。`mode:traphase` 的 `arena` 记录赛季、段位和训练阵容。赛季标记 `current` 以 `as_of` 的 UTC+8 日期为准，旧版 S31 之后预组与轮选分别编号。
 
 ## 资料库与相位对弈
 
@@ -272,7 +284,7 @@ python query.py --id wheel:wheel-0003 --section pvp
 | `data/field_entries.jsonl` | 按游戏编号索引怪物配置、怪物技能、角色故事、密契单件、共鸣、地图事件和命轮衍生牌，共 4,085 项。 |
 | `data/stages.jsonl` | 每行一关。所有布局、节点名、候选敌人和分支已展开。 |
 | `data/maps.json` | 共享地图表。用布局、节点、战斗和敌人编号查表，可另查墙格及基础数值。 |
-| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 6。旧快照可运行 `python build.py` 重建。 |
+| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 7。旧快照可运行 `python build.py` 重建。 |
 
 ```sql
 SELECT s.name, e.monster_id, o.name AS action
@@ -285,6 +297,9 @@ SELECT stage_id, name, variant_id FROM stage_initial_relics WHERE game_id=70744 
 SELECT name, stars, turns FROM stage_stars WHERE stage_id='stage:156444' ORDER BY stars;
 
 SELECT name, level, cost, effect FROM resonance_levels WHERE game_id=17594 ORDER BY level;
+
+SELECT target_name, label, source_name, level_axis, effects_json, included
+FROM skill_modifiers WHERE source_id='enlighten.goliath.giants-grip';
 
 SELECT card_id, section, name, image, image_kind
 FROM card_faces WHERE character_id = 'character:awakener-0060';
