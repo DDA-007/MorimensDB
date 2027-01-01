@@ -101,6 +101,10 @@ function relicPaths(item){
  }
  return rows.length?`<section class="gear-paths"><h4>${item.grants?'回合奖励':'获取途径'}</h4>${rows.join('')}</section>`:''
 }
+function gearEffect(r,item){
+ const value=gearText(item);
+ return r.details.references?referenceText(r.details,value):rich(value)
+}
 function gearList(r){
  const [item,...others]=gearRows(r);
  const group=item.set_id&&r.details.sets.find(s=>s.id===item.set_id);
@@ -110,7 +114,7 @@ function gearList(r){
  const title=label&&label!==r.role?`<header><h4>${esc(label)}</h4></header>`:'';
  const panel=group?setPanel(group,r,item):'';
  return `<article class="gear-entry" data-variant="${item.id}" ${r.type==='relic'?'aria-current="true"':''}>
-  ${title}<div class="effect">${rich(gearText(item))}</div>${from}
+  ${title}<div class="effect">${gearEffect(r,item)}</div>${from}
   <details class="lore"><summary>英文对照</summary><p>${esc(gearEnglish(item))}</p></details>
   ${r.type==='relic'?itemStory(item,'造物故事'):''}
   ${item.stage_count?`<a class="field-link gear-map" href="#map/find?relic=${item.game_id}">${icon('map',16)}作为初始造物的 ${num(item.stage_count)} 关${icon('right',15)}</a>`:''}
@@ -144,7 +148,7 @@ function updateGear(value){
   if(badge)badge.textContent='Lv.'+accountLevel
  }
  const article=$('#gear-effects .gear-entry');
- $('.effect',article).innerHTML=rich(gearText(selected));
+ $('.effect',article).innerHTML=gearEffect(active,selected);
  $('.lore p',article).textContent=gearEnglish(selected);
  for(const item of others)$('[data-relic-version="'+item.id+'"] span',article).textContent=gearText(item)
 }

@@ -4,8 +4,8 @@ import unicodedata
 from atlas_maps import STAGE_FIELDS
 
 TYPES = {
-    "角色": "character", "唤醒体": "character", "命轮": "wheel", "技能": "skill", "卡牌": "skill",
-    "地图": "stage", "关卡": "stage", "术语": "glossary", "玩法": "mode",
+    "角色": "character", "唤醒体": "character", "命轮": "wheel", "技能": "skill", "卡牌": "pve_card",
+    "地图": "stage", "关卡": "stage", "术语": "glossary", "命轮衍生牌": "wheel_card", "命轮卡牌": "wheel_card", "玩法": "mode",
     "资料库": "book", "全部资料": "book", "相位对弈": "pvp",
     "对弈卡组": "pvp_kit", "对弈命轮": "pvp_wheel", "对弈钥令": "pvp_posse",
     "对弈卡牌": "pvp_card", "对弈词条": "pvp_state",
@@ -20,7 +20,7 @@ ARCHIVES = {
 }
 SKILL_SECTIONS = ("cards", "exalts", "derived_cards", "talents", "enlightens", "deepening_skills")
 SECTIONS = ("stats", *SKILL_SECTIONS, "skills", "materials", "pvp", "animation", "profile", "forms",
-            "builds", "recommended_for", "sets", "variants", "enhancement", "effect", "related",
+            "builds", "recommended_for", "sets", "variants", "enhancement", "effect", "related", "keywords",
             "initial_relics", "dimensional_image", "story", "stories", "outfits", "potencies", "deepening", "realm_rules", "affinity",
             "experience", "milestones", "recommended_covenants", "pieces", "farm_stages", "combat_forms",
             "enemy_skills", "enemies", "arena", "seasons", "ranks", "training",
@@ -111,9 +111,16 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
                 parts.extend([alt["name_zh"],alt.get("name")])
                 for g in [*alt["skillGroups"],*alt.get("upgradeGroups",[])]:
                     for q in g["entries"]:
-                        parts.extend([q["name_zh"], q.get("name_en"), q.get("title"), q["description"]])
+                        parts.extend([q["name_zh"], q.get("name_en"), q.get("title"), q["description"],
+                                      q.get("game_skill_id"), *q.get("aliases", [])])
         if r["type"] == "wheel":
             parts.extend(q["effect"] for q in d.get("enhancement", {}).get("levels", [])[:4])
+            for card in d.get("derived_cards", []):
+                parts.extend([card["name"], *card["game_ids"], *card["effects"]])
+                parts.extend(w["label"] for w in card["keywords"])
+        if r["type"] == "glossary":
+            parts.extend(d.get("rank_effects", []))
+            parts.extend(v for c in d.get("conditions", []) for v in (c["condition"], c["effect"]))
         for build in d.get("builds", []):
             parts.extend([build["name"], *build["main_stats"]])
             for item in build["covenants"] + [i for g in build["wheels"] for i in g["ids"]]:
@@ -174,7 +181,11 @@ def projections(cat, skills, atlas, pvp_cards, entries=()):
         owners = [records[key] for key in entry["owner_ids"]]
         if entry["type"] == "story":
             mini.update(character_id=owners[0]["id"], realm=owners[0]["realm"], rarity=owners[0]["rarity"])
-        yield search_tuple(mini, [entry["game_id"]], [
+        if entry["type"] == "wheel_card":
+            mini.update({k: entry[k] for k in ("cost", "cost_unit", "card_image", "keywords", "game_ids", "next_id") if k in entry})
+            mini.update(first_effect=entry["effects"][0], rarity=owners[0]["rarity"], realm=owners[0]["realm"])
+        yield search_tuple(mini, entry.get("game_ids", [entry["game_id"]]), [
+            *entry.get("effects", []), *(k["label"] for k in entry.get("keywords", [])),
             *(v for choice in entry.get("choices", []) for v in (choice["label"], choice["effect"])),
             *(s["effect"] for s in entry.get("levels", [])), *(s.get("story") for s in entry.get("levels", [])),
             *entry["owner_names"], *entry.get("monster_ids", []), *entry.get("skill_ids", []),

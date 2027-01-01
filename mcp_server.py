@@ -29,8 +29,8 @@ CAP = dict(number(10, 60), enum=list(query.STEPS))
 TOOLS = [
     tool("morimens_catalog", "查看本地快照日期、来源、限制、条目数量和地图覆盖情况。", schema({})),
     tool("morimens_search", "搜索中英文名、拼音、别名、卡名、技能效果、关卡节点或怪物。空格分词。"
-         "book 汇总资料库七类档案，pvp 汇总相位对弈四类档案。单独检索可用 character、wheel、skill、stage、relic、posse、covenant、covenant_piece、orison、enemy、enemy_form、enemy_skill、story、resonance、event、glossary、card、mode、pvp_kit、pvp_card、pvp_wheel、pvp_posse、pvp_state。"
-         "category 可选关卡分类（如主线、融灾）、造物套装名（如凋亡、处决）或技能分组（如 cards、talents）。返回摘要和 ID。", schema({
+         "book 汇总资料库七类档案，pvp 汇总相位对弈四类档案。单独检索可用 character、wheel、wheel_card（命轮衍生牌）、skill、stage、relic、posse、covenant、covenant_piece、orison、enemy、enemy_form、enemy_skill、story、resonance、event、glossary、card、mode、pvp_kit、pvp_card、pvp_wheel、pvp_posse、pvp_state。"
+         "pve_card 合并检索角色技能与命轮衍生牌。category 可选关卡分类（如主线、融灾）、造物套装名（如凋亡、处决）或技能分组（如 cards、talents）。返回摘要和 ID。", schema({
              "query": S, "type": S, "realm": S, "cost": {**S, "description":"费用字符串，如 0、2、X。对弈卡牌可配合 category 筛选技能或命轮。"},
              "mode": {"type": "string", "enum": list(MODES)},
              "chapter": S, "chapter_number": number(0, 99),
@@ -48,6 +48,7 @@ TOOLS = [
     tool("morimens_get", "按搜索返回的 ID 读取原始记录或指定部分。角色优先用 section，skills 含指令卡、"
          "狂气爆发和衍生卡，card_image 为牌面路径。造物 sets 返回套装成员、3 件和 6 件效果，variants 含强化关联。技能 level 为 1 至 6，天赋按各自上限，属性快照支持 1 和 10 至 90 的整十等级。"
          "故事 stories、外观 outfits、启灵 enlightens 只有 3 项，人格深化 deepening 的 level 为 +1 至 +12，potencies 为完整顺序。realm_rules 查询界域规则，王权神授用 forms 查两种形态的分段效果。同调率 affinity、升格 milestones、升级经验 experience。经验的 level 指目标等级。密契 pieces、怪物 combat_forms 和 enemy_skills。mode:traphase 的 arena 含赛季、段位和训练阵容。"
+         "keywords 展开角色、技能、命轮、衍生牌或术语的关联解释。命轮 derived_cards 返回全部衍生牌，wheel_card 可通过 next_id 追踪变化，effect 按命轮强化档位读取。"
          "命轮 effect 的 level 为 0 至 15（纪念命轮无强化档位）。造物、钥令、角色维度影像 dimensional_image 与关卡初始造物 initial_relics 使用守密人等级 1 至 100。角色 builds 为社区配装。角色、命轮和钥令用 pvp 查看相位对弈效果。pvp_card 为单张对弈卡，pvp_state 可用 cards 反查相关卡牌。关卡 events 列出事件。用 event:编号 的 choices 查看选项、条件、奖励和后续事件。关卡 guide、stars、rewards、resonances、enemies 可查目标、星级、奖励、章节共鸣和敌人，浮动关卡的 level 表示守密人等级。关卡 node_list 含具名节点及初始造物，layouts、nodes、battles 为原始关联。", schema({
              "id": S, "section": {"type":"string","enum":list(SECTIONS)}, "level": number(0, 100)
          }, ("id",))),

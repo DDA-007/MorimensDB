@@ -24,7 +24,7 @@ def connect(path=DB):
     if not path.is_file():
         raise ValueError("缺少本地数据库，运行 python build.py 生成。")
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    if con.execute("pragma user_version").fetchone()[0] != 4:
+    if con.execute("pragma user_version").fetchone()[0] != 5:
         con.close()
         raise ValueError("数据库结构需要更新，请运行 python build.py。")
     con.execute("PRAGMA query_only=ON")
@@ -52,7 +52,7 @@ def search(con, query="", *, limit=20, offset=0, **filters):
     kind = filters.get("type")
     if kind:
         kind = TYPES.get(kind, kind)
-        kinds = ARCHIVES.get(kind, (kind,))
+        kinds = ("skill", "wheel_card") if kind == "pve_card" else ARCHIVES.get(kind, (kind,))
         where.append("type IN (" + ",".join("?" for _ in kinds) + ")")
         params.extend(kinds)
     for key in ("role", "rarity", "category", "mode_scope"):
@@ -121,13 +121,39 @@ def search(con, query="", *, limit=20, offset=0, **filters):
 
 def brief(con, key):
     item = con.execute("SELECT summary_json FROM search_index WHERE id=?", (key,)).fetchone()
-    return json.loads(item[0]) if item else None
+    if item:
+        return json.loads(item[0])
+    # These targets come from a wheel effect. They are accessible by ID without
+    # duplicating their parent records in the normal search results.
+    if key.startswith("wheel_card:") and key[11:].isdecimal() and len(key) <= 21:
+        alias = con.execute("SELECT card_id, effect_rank FROM wheel_card_levels WHERE game_id=?",
+                            (int(key[11:]),)).fetchone()
+        if alias:
+            return dict(brief(con, alias[0]), matched_rank=alias[1], matched_game_id=int(key[11:]))
+    if key.startswith("wheel_event:"):
+        wheel_id = "wheel:" + key.split(":", 1)[1]
+        base = record(con, wheel_id)
+        if base and (name := base["details"].get("event_name")):
+            levels = base["details"]["enhancement"]["levels"]
+            return dict(id=key, type="wheel_event", name=name, mode_scope="pve", wheel_id=wheel_id,
+                        page="index.html#" + wheel_id.replace(":", "/"), source_url=source_url(base),
+                        effects=[lv["effect"].splitlines()[-1] for lv in levels[:4]])
+    if key.startswith("relic-set-"):
+        group = fetch_set(con, key)
+        if group:
+            return dict(relic_sets(con, {"sets": [group]}, None)[0],
+                        mode_scope="pve", type="relic_set")
+    return None
 
 
 def record(con, key):
     mini = brief(con, key)
     if not mini:
         return None
+    if mini["type"] in ("wheel_event", "relic_set"):
+        return mini
+    if mini.get("matched_game_id"):
+        return dict(record(con, mini["id"]), matched_game_id=mini["matched_game_id"], matched_rank=mini["matched_rank"])
     table = TABLE.get(mini["type"], "records")
     doc = json.loads(con.execute(f"SELECT record_json FROM {table} WHERE id=?", (key,)).fetchone()[0])
     if mini["type"] == "skill":
@@ -139,7 +165,7 @@ def skill_summary(skill, level=None):
     doc = {k: skill[k] for k in ("id", "name_zh", "name_en", "slot", "slot_label", "form", "family", "cost", "cost_unit",
                                  "keywords", "max_level", "wording", "card_image", "card_image_kind",
                                  "card_image_source", "card_image_variants", "aliases", "flavor", "game_skill_id",
-                                 "potency_id", "potency_label", "talent_group_id", "realm_change") if skill.get(k) is not None}
+                                 "potency_id", "potency_label", "talent_group_id", "realm_change", "references") if skill.get(k) is not None}
     if "talent_costs" in skill:
         doc["talent_costs"] = [v for v in skill["talent_costs"] if level is None or v["level"] == level]
     effects = skill["effects"]
@@ -312,9 +338,126 @@ def stage_enemies(row, level):
     return result
 
 
+def effect_rank(level):
+    if level is None:
+        return None
+    if not 0 <= level <= 15:
+        raise ValueError("命轮强化范围为 0 至 15，对应 E0 至 E3+12。")
+    return min(level, 3)
+
+
+def wheel_card(card, level):
+    """Use a stable E0 ID even if the game has a different skill ID at each rank."""
+    index = effect_rank(level)
+    if index is None:
+        return card
+    game_ids = card["game_ids"]
+    return dict({key: value for key, value in card.items() if key != "effects"},
+                enhance=level, effect_rank=index, game_id=game_ids[index if len(game_ids) > 1 else 0],
+                effect=card["effects"][index])
+
+
+def fetch_set(con, key):
+    hit = con.execute("""SELECT g.value FROM records r, json_each(r.details_json,'$.sets') g
+                         WHERE r.type='relic' AND json_extract(g.value,'$.id')=? LIMIT 1""", (key,)).fetchone()
+    return json.loads(hit[0]) if hit else None
+
+
+def wheel_set(con, ref, level=None):
+    group = fetch_set(con, ref["id"])
+    if not group:
+        raise ValueError("找不到造物套装 " + ref["id"])
+    return dict(relic_sets(con, {"sets": [group]}, level)[0],
+                wheel_pieces=ref["pieces"])
+
+
+def glossary_effect(row, level):
+    d = row["details"]
+    out = {k: d[k] for k in ("state_ids", "skill_id", "conditions", "cost", "cost_unit", "card_image",
+                              "keywords", "references", "wheel_id", "rank_effects") if k in d}
+    out["effect"] = row["summary"]
+    if level is not None and d.get("rank_effects"):
+        i = effect_rank(level)
+        out.update(effect_rank=i, effect=out.pop("rank_effects")[i])
+    return out
+
+
+def keyword_data(con, row, level):
+    """Expand one hop only. References may form cycles or share a label across characters."""
+    d = row.get("details", row)
+    scopes = [dict(id=row["id"], references=d.get("references", {}))]
+    tier = None
+    if row["type"] == "character":
+        scopes = [json.loads(raw) for (raw,) in con.execute(
+            "SELECT record_json FROM skills WHERE character_id=? ORDER BY section, position", (row["id"],))]
+        if key := d.get("dimensional_image_id"):
+            image = record(con, key)
+            scopes.append(dict(id=key, references=image["details"].get("references", {})))
+    elif row["type"] == "wheel":
+        scopes.extend(d.get("derived_cards", []))
+        tier = effect_rank(level)
+    elif row["type"] == "wheel_card" or d.get("rank_effects"):
+        tier = effect_rank(level)
+    matches = {}
+    for scope in scopes:
+        for label, key in scope.get("references", {}).items():
+            item = matches.setdefault(key, dict(id=key, labels=[], source_ids=[]))
+            if label not in item["labels"]:
+                item["labels"].append(label)
+            if scope["id"] not in item["source_ids"]:
+                item["source_ids"].append(scope["id"])
+    for key, item in matches.items():
+        if key.startswith("relic-set-"):
+            group = wheel_set(con, d["relic_set"])
+            item.update(type="relic_set", name=group["name"], bonuses=group["bonuses"],
+                        wheel_pieces=group["wheel_pieces"])
+            continue
+        if key.startswith("wheel_event:"):
+            lines = [lv["effect"].splitlines()[-1] for lv in d["enhancement"]["levels"][:4]]
+            item.update(type="wheel_event", name=d["event_name"], wheel_id=row["id"],
+                        effect=lines[tier] if tier is not None else lines)
+            continue
+        doc = record(con, key)
+        if not doc:
+            raise ValueError("找不到关联条目 " + key)
+        item.update(name=doc["name"], type=doc["type"])
+        if doc["type"] == "glossary":
+            item.update(glossary_effect(doc, tier))
+        elif doc["type"] == "wheel_card":
+            item.update(wheel_card(doc, level))
+        elif doc["type"] == "skill":
+            item["character_id"] = doc["character_id"]
+            item["effect"] = doc["effects"][0]
+            if len(doc["effects"]) > 1:
+                item["levels"] = len(doc["effects"])
+        else:
+            item["summary"] = doc["summary"]
+    return list(matches.values())
+
+
 def section_data(con, row, section, level=None):
     details = row.get("details", {})
     p = details.get("pve_profile", {})
+    if section == "keywords":
+        if row["type"] == "pvp_card":
+            return row.get("keywords", [])
+        return keyword_data(con, row, level)
+    if row["type"] == "wheel_event":
+        if section == "effect":
+            return row["effects"] if level is None else row["effects"][effect_rank(level)]
+        if section == "related":
+            return [brief(con, row["wheel_id"])]
+    if row["type"] == "relic_set" and section in ("sets", "effect"):
+        return relic_sets(con, {"sets": [fetch_set(con, row["id"])]}, level)[0]
+    if row["type"] == "wheel_card" and section == "effect":
+        return wheel_card(row, level)
+    if row["type"] == "glossary" and section == "effect":
+        return glossary_effect(row, level)
+    if row["type"] == "wheel":
+        if section in ("derived_cards", "cards"):
+            return [wheel_card(q, level) for q in details.get("derived_cards", [])]
+        if section == "sets":
+            return [wheel_set(con, details["relic_set"], level)] if details.get("relic_set") else []
     if row["type"] == "event":
         if section == "choices":
             return row["choices"]
@@ -481,7 +624,8 @@ def section_data(con, row, section, level=None):
         if key := details.get("dimensional_image_id"):
             image = record(con, key)
             variant = image["details"]["variants"][0]
-            return dict(id=key, name=image["name"], variant_id=variant["id"], **read_effect(variant, level))
+            return dict(id=key, name=image["name"], variant_id=variant["id"],
+                        references=image["details"].get("references", {}), **read_effect(variant, level))
         return None
     if section == "sets" and row["type"] == "relic":
         return relic_sets(con, details, level)
@@ -494,6 +638,8 @@ def section_data(con, row, section, level=None):
         if section == "variants":
             return variants if level is not None else details.get("variants", [])
         result = read_effect(details, level)
+        if details.get("references"):
+            result["references"] = details["references"]
         if variants:
             result["variants"] = variants
         if details.get("sets"):
@@ -533,11 +679,13 @@ def section_data(con, row, section, level=None):
                 raise ValueError("这枚纪念命轮没有强化档位。")
             return dict(wheel["levels"][0], main_stat_name=details["main_stat"],
                         classification=details["classification_zh"], upgradable=False)
+        extras = {k: details[k] for k in ("relic_set", "event_name", "references") if k in details}
+        if "derived_cards" in details:
+            extras["derived_cards"] = [wheel_card(q, level) for q in details["derived_cards"]]
         if level is not None:
-            if not 0 <= level <= 15:
-                raise ValueError("命轮等级范围为 0 至 15，对应 E0 至 E3+12。")
-            return dict(wheel["levels"][level], main_stat_name=details["main_stat"])
-        return wheel
+            effect_rank(level)
+            return dict(wheel["levels"][level], main_stat_name=details["main_stat"], **extras)
+        return dict(wheel, **extras)
     if section in ("layouts", "nodes", "battles", "chain", "groups", "segments"):
         return row.get(section)
     return p.get(section)
@@ -547,17 +695,19 @@ def get(con, key, section=None, level=None):
     row = record(con, key)
     if not row:
         return None
+    if level is None and row.get("matched_rank") is not None:
+        level = row["matched_rank"]
     if level is not None and not section:
-        section = {"skill": "effect", "wheel": "enhancement", "character": "stats",
+        section = {"wheel_event": "effect", "relic_set": "effect", "skill": "effect", "wheel": "enhancement", "wheel_card": "effect", "character": "stats",
                    "posse":"effect", "relic":"effect", "resonance":"effect"}.get(row["type"])
         if not section:
             raise ValueError("本条目没有等级选项。")
     if not section:
         return row
-    result = dict(id=key, type=row["type"], name=row["name"], section=section,
+    result = dict(id=row["id"], type=row["type"], name=row["name"], section=section,
                   mode_scope=row.get("mode_scope", "unknown"), source_url=source_url(row),
                   data=section_data(con, row, section, level))
-    if section in ("stories", "story", "potencies", "deepening", "realm_rules", "outfits", "affinity", "arena", "seasons",
+    if section in ("keywords", "derived_cards", "stories", "story", "potencies", "deepening", "realm_rules", "outfits", "affinity", "arena", "seasons",
                    "training", "ranks", "experience", "milestones", "combat_forms", "enemy_skills",
                    "pieces", "farm_stages", "recommended_covenants") or row["type"] == "enemy" and section == "skills":
         game = next((s for s in row.get("sources", []) if s.get("source_kind") == "game_data"), {})
@@ -683,7 +833,7 @@ def main(argv=None):
                 else:
                     total, rows = search(con, args.query or "", limit=args.limit or 20, offset=args.offset, **filters)
                 if (args.id and not args.brief) or args.full or args.section or args.level is not None:
-                    rows = [get(con, r["id"], args.section, args.level) for r in rows]
+                    rows = [get(con, args.id or r["id"], args.section, args.level) for r in rows]
                 result = dict(schema_version=3, matched=total, shown=len(rows), offset=args.offset, records=rows)
     except (ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))

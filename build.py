@@ -251,12 +251,51 @@ def iter_skills(cat):
                                source_url=q.get("source_url",ref), position=pos)
 
 
+def check_references(catalog, skills, entries):
+    """Check the scoped links shared by the static pages, SQLite, CLI and MCP."""
+    rows = catalog["records"]
+    targets = {row["id"] for row in rows} | {s["id"] for s in skills}
+    scopes = [(s["id"], s) for s in skills]
+    scopes.extend((e["id"], e) for e in entries if e["type"] == "wheel_card")
+    sets = {g["id"] for r in rows if r["type"] == "relic" for g in r["details"].get("sets", [])}
+    game_ids = set()
+    for r in rows:
+        if r["type"] not in ("wheel", "glossary", "relic", "posse"):
+            continue
+        d = r["details"]
+        scopes.append((r["id"], d))
+        if d.get("rank_effects") and (len(d["rank_effects"]) != 4 or d.get("wheel_id") not in targets):
+            raise ValueError(f"{r['id']}: invalid wheel effect ranks")
+        if r["type"] != "wheel":
+            continue
+        if d.get("event_name"):
+            targets.add("wheel_event:" + r["id"].split(":", 1)[1])
+        if d.get("relic_set"):
+            group = d["relic_set"]["id"]
+            if group not in sets:
+                raise ValueError(f"{r['id']}: unknown set {group}")
+            targets.add(group)
+        cards = d.get("derived_cards", [])
+        card_ids = {c["id"] for c in cards}
+        targets.update(card_ids)
+        for q in cards:
+            if q.get("next_id") and q["next_id"] not in card_ids:
+                raise ValueError(f"{r['id']}: invalid next card in {q['id']}")
+            if game_ids.intersection(q["game_ids"]):
+                raise ValueError(f"{r['id']}: duplicated wheel skill")
+            game_ids.update(q["game_ids"])
+    for owner, scope in scopes:
+        for label, key in scope.get("references", {}).items():
+            if not label.strip() or key not in targets:
+                raise ValueError(f"{owner}: invalid reference {label!r} -> {key!r}")
+
+
 def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
     con = sqlite3.connect(path)
     try:
         con.executescript("""
         PRAGMA foreign_keys=ON;
-        PRAGMA user_version=4;
+        PRAGMA user_version=5;
         CREATE TABLE metadata(key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
         CREATE TABLE records(
           id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
@@ -304,6 +343,22 @@ def save_sqlite(path, cat, atlas, skills, pvp_cards, entries):
           id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, game_id INTEGER NOT NULL,
           name TEXT NOT NULL, record_json TEXT NOT NULL, UNIQUE(type, game_id)
         );
+        CREATE VIEW wheel_card_levels AS
+          SELECT e.id AS card_id, json_extract(e.record_json,'$.owner_ids[0]') AS wheel_id,
+                 e.name, tier.key AS effect_rank,
+                 COALESCE(json_extract(e.record_json,'$.game_ids['||tier.key||']'), e.game_id) AS game_id,
+                 json_extract(e.record_json,'$.cost') AS cost, tier.value AS effect,
+                 json_extract(e.record_json,'$.next_id') AS next_id
+          FROM field_entries e, json_each(e.record_json,'$.effects') tier WHERE e.type='wheel_card';
+        CREATE VIEW keyword_links AS
+          SELECT r.id AS source_id, k.key AS label, k.value AS target_id
+          FROM records r, json_each(r.record_json,'$.details.references') k
+          WHERE r.type IN ('wheel','glossary','relic','posse')
+          UNION ALL
+          SELECT s.id, k.key, k.value FROM skills s, json_each(s.record_json,'$.references') k
+          UNION ALL
+          SELECT e.id, k.key, k.value FROM field_entries e, json_each(e.record_json,'$.references') k
+          WHERE e.type='wheel_card';
         CREATE VIEW enemy_forms AS
           SELECT game_id AS monster_id, json_extract(record_json,'$.owner_ids[0]') AS record_id, name,
                  json_extract(record_json,'$.battle') AS battle, json_extract(record_json,'$.stage_count') AS stage_count,
@@ -508,6 +563,7 @@ def build(source=DATA/"catalog.json", output=DATA):
     skills = list(iter_skills(cat))
     pvp_cards = card_index(cat)
     entries = field_entries(cat, atlas)
+    check_references(cat, skills, entries)
     if bundled and source == DATA / "catalog.json":
         check_card_art(cat, skills, pvp_cards)
     output.mkdir(parents=True, exist_ok=True)
@@ -555,8 +611,12 @@ def check_card_art(catalog, skills, pvp_cards):
     keys.update(v["path"] for q in skills for v in q.get("card_image_variants", ()))
     keys.update(q["card_image"] for q in pvp_cards)
     for row in catalog["records"]:
+        d = row["details"]
+        if row["type"] == "wheel":
+            keys.update(q["card_image"] for q in d.get("derived_cards", []))
+        if row["type"] == "glossary" and d.get("card_image"):
+            keys.add(d["card_image"])
         if row["type"].startswith("pvp_"):
-            d = row["details"]
             keys.update(d[k] for k in ("position_icon", "icon") if d.get(k))
     for key in keys:
         data = read_image(key)

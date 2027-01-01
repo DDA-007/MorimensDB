@@ -16,7 +16,7 @@ const libraryGroups={
  covenant:[['stat','主属性'],['obtain','获取途径']],
  orison:[['tier','品质',['普通','高级','特殊']]],
  enemy:[['battle','战斗',['普通战','精英战','最终战']],['grade','阶层',['主宰','精英','眷族','空壳']],['origin','界域',realmOrder],['species','类型']],
- glossary:[['topic','类别',['界域','属性','卡牌机制','战斗机制','战斗词条','专属机制']]],
+ glossary:[['topic','类别',['界域','界域机制','属性','卡牌机制','衍生卡','战斗机制','战斗词条','专属机制','命轮效果','敌人特性']]],
  pvp_kit:[['position','定位',['守护','斗争','灵智','凶星','祝福']],['origin','界域',realmOrder],['cost','算力',duelCosts]],
  pvp_wheel:[['cost','算力',duelCosts],['quality','稀有度',['SSR','SR','R']],['origin','界域',realmOrder]],
  pvp_posse:[['origin','界域',realmOrder],['owner','归属']],
@@ -47,7 +47,7 @@ const libraryIcons={
 Object.assign(icons,libraryIcons,{pvp:libraryIcons.pvp_kit,pvp_state:libraryIcons.glossary,pvp_wheel:icons.wheel,pvp_posse:libraryIcons.posse});
 const positionIcon={'守护':'shield','斗争':'attack','祝福':'bless','凶星':'fate','灵智':'mind'};
 function subjectIcon(r){
- return positionIcon[r.role]||({'属性':'heart','战斗词条':'mind','专属机制':'fate','战斗机制':'attack','卡牌机制':'list'})[r.role]||r.type
+ return positionIcon[r.role]||({'属性':'heart','战斗词条':'mind','专属机制':'fate','战斗机制':'attack','卡牌机制':'list','衍生卡':'cards','命轮效果':'wheel','敌人特性':'enemy','界域机制':'glossary'})[r.role]||r.type
 }
 function libraryVersions(r){
  const d=r.details;
@@ -435,7 +435,7 @@ function libraryRow(r){
  const spec=selectedVersion(r,chosen?v.parts:{}),version=spec?.variant;
  if(screen==='book'&&r.type==='relic'&&pageLayout(v)==='tiles'&&version)return relicTile(r,version);
  const pair=chosen&&r.type==='relic'&&matchedUpgrade(r,version);
- const art=(r.type==='orison'&&chosen&&version?.image)||d.portrait||r.image?.path;
+ const art=(r.type==='orison'&&chosen&&version?.image)||d.portrait||r.image?.path||d.card_image;
  let label=r.role||types[r.type],text=r.summary||d.description_en||'';
  if(r.type==='posse')label=[d.classification_zh,d.realm_label,...d.owner||[]].filter(Boolean).join(' · ');
  if(r.type==='relic'){

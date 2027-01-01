@@ -35,6 +35,13 @@ function fieldMatch(r,word){
  const d=r.details,base=route(r);
  if(!word||fold(r.name)===word)return '';
  const hit=(key,name)=>String(key)===word||fold(name).includes(word);
+ if(r.type==='wheel'&&d.derived_cards){
+  const card=d.derived_cards.find(c=>fold(c.name)===word||c.game_ids.some(id=>String(id)===word))||d.derived_cards.find(c=>fold(c.name).includes(word));
+  if(card){
+   const tier=card.game_ids.indexOf(Number(word));
+   return wheelCardRoute(r,card)+(tier>=0?'/e-'+tier:'')
+  }
+ }
  if(d.pieces){
   const piece=d.pieces.find(p=>hit(p.item_id,p.name));
   if(piece)return base+'/piece-'+piece.item_id
@@ -111,7 +118,7 @@ function potencyTrack(r){
   <div class="potency-group" role="group" aria-label="人格深化"><span>人格深化</span>${tiles('人格深化',3,15)}</div>
  </div>
  <div class="potency-info" aria-live="polite"><h4><span><b>${now.label}</b>${esc(now.name)}</span>${skill}</h4>
- ${q?`<p class="effect">${rich(q.effects[Math.min(q.effects.length,level)-1])}</p>`:''}
+ ${q?`<p class="effect">${skillText(q,q.effects[Math.min(q.effects.length,level)-1])}</p>`:''}
  ${gain?`<p>本级　${gain}</p>`:''}${total?`<p>累计　${total}</p>`:''}</div>`
 }
 function talentCost(q){
@@ -288,21 +295,21 @@ function fieldClick(el){
 // Realm names are linked as complete quoted phrases. A basic realm can be a suffix of an advanced name.
 let realmReturn=null;
 function skillText(q,text){
- if(!q.realm_change)return rich(text);
+ if(!q.realm_change)return referenceText(q,text);
  const refs=Object.values(q.realm_change);
  return text.split(/(「[^」]+」)/g).map(chunk=>{
   const ref=refs.find(t=>'「'+t.name+'」'===chunk);
-  return ref?`「<a class="term realm-link" href="${route(lookup(ref.id))}" title="查看${esc(ref.name)}的界域规则">${esc(ref.name)}</a>」`:rich(chunk)
+  return ref?`「<a class="term realm-link" href="${route(lookup(ref.id))}" title="查看${esc(ref.name)}的界域规则">${esc(ref.name)}</a>」`:referenceText(q,chunk)
  }).join('')
 }
 function realmPanel(r){
  const d=r.details,other=lookup(d.counterpart_id),pair=d.advanced?[other,r]:[r,other];
  const nav=pair.map((t,i)=>`<a href="${route(t)}" aria-current="${t===r?'page':'false'}">${sigil(d.base_realm)}<span><small>${i?'进阶界域':'基础界域'}</small>${esc(t.name)}</span></a>`).join('');
  const back=realmReturn?`<a class="field-link realm-back" href="${esc(realmReturn.href)}">${icon('back',15)}返回${esc(realmReturn.name)}</a>`:'';
- const rules=d.realm_rules.map(row=>`<div><dt>${esc(row.title)}</dt><dd class="effect">${rich(row.effect)}</dd></div>`).join('');
+ const rules=d.realm_rules.map(row=>`<div><dt>${esc(row.title)}</dt><dd class="effect">${referenceText(d,row.effect)}</dd></div>`).join('');
  const roster=linked(r,'character');
  return `<section class="realm-panel">${back}<nav aria-label="切换界域规则">${nav}</nav>
-  <p class="reading">${esc(r.summary)}</p><dl class="realm-rules">${rules}</dl>
+  <p class="reading">${referenceText(d,r.summary)}</p><dl class="realm-rules">${rules}</dl>
   ${subHead(d.advanced?'可激活此界域的唤醒体':'所属唤醒体')}<div class="deck">${roster.map(tiny).join('')}</div></section>`
 }
 function powerText(q,other){
@@ -316,7 +323,7 @@ function powerBody(q,shapeIndex,index=0,dialog=false){
   `<div class="power-switch"><strong>${esc(shape.name.split('·')[0])}权能${items.length===1?' · '+esc(items[0].title):''}</strong><a class="field-link" href="${esc(other.page.slice(10))}">${icon('compare',15)}切换至${esc(other.name.split('·')[0])}</a></div>`;
  const tabs=items.length>1?`<div class="field-options power-topics" role="group" aria-label="诞临权能">${items.map((s,i)=>`<button data-field="power-page" data-value="${i}" aria-pressed="${i===index}">${esc(s.title)}</button>`).join('')}</div>`:
   dialog?`<h5>${esc(items[0].title)}</h5>`:'';
- const rows=items[index].effect.split(/\n·/).map(s=>`<li>${rich(s.replace(/^·/,''))}</li>`).join('');
+ const rows=items[index].effect.split(/\n·/).map(s=>`<li>${referenceText(q,s.replace(/^·/,''))}</li>`).join('');
  return `${chooser}${tabs}<ul class="power-rules effect" aria-label="${esc(items[index].title)}" aria-live="polite">${rows}</ul>`
 }
 function powerCard(q){

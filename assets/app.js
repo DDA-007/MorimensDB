@@ -12,11 +12,13 @@ for(const r of records){
  pieces.push(...fieldWords(r));
  if(d.sprite_viewer)pieces.push(...(d.sprite_viewer.actions||[]),...(d.sprite_viewer.alternate?.actions||[]),...(d.local_video||[]).map(v=>v.label));
  if(p)for(const g of ['cards','exalts','derived_cards','talents','enlightens','deepening_skills'])for(const q of p[g])pieces.push(q.name_zh,q.name_en,q.game_skill_id,q.potency_id,q.talent_group_id,...(q.aliases||[]),q.description,...(q.keywords||[]).map(k=>k.label));
- if(d.forms)for(const f of d.forms.alternatives)for(const g of [...f.skillGroups,...f.upgradeGroups])for(const q of g.entries)pieces.push(f.name_zh,f.name,q.name_zh,q.name_en,q.title,q.description);
+ if(d.forms)for(const f of d.forms.alternatives)for(const g of [...f.skillGroups,...f.upgradeGroups])for(const q of g.entries)pieces.push(f.name_zh,f.name,q.name_zh,q.name_en,q.title,q.description,q.game_skill_id,...(q.aliases||[]),...(q.keywords||[]).map(k=>k.label));
  for(const card of duelCards(r))pieces.push(...duelWords(card));
  if(isDuel(r.type))pieces.push('相位对弈',d.topic,...(d.owner_ids||[]).map(id=>lookup(id)?.name));
  pieces.push(d.traphase_role_en,d.classification_zh,d.realm_label,d.acquisition_group,...(d.categories_zh||[]));
  if(d.map_encounters)pieces.push(...d.map_encounters.descriptions);
+ if(r.type==='wheel')for(const q of d.derived_cards||[])pieces.push(q.name,...q.game_ids,...q.effects,...q.keywords.map(t=>t.label));
+ if(r.type==='glossary')pieces.push(...(d.conditions||[]).flatMap(c=>[c.condition,c.effect]),...(d.rank_effects||[]));
  if(d.enhancement)for(const z of d.enhancement.levels.slice(0,4))pieces.push(z.effect);
  for(const b of d.builds||[])pieces.push(b.name,...b.main_stats,...[...b.covenants,...b.wheels.flatMap(g=>g.ids)].flatMap(id=>[lookup(id).name,...lookup(id).aliases]));
  for(const ref of d.recommended_for||[])pieces.push(lookup(ref.character_id).name);
@@ -95,7 +97,7 @@ function resultRoute(r){
  if(word==='诞临'||matches(alt.name_zh)&&!matches(r.name)||matches(alt.name)&&!matches(r.details.name_en))return base+'/theophany';
  if(['cards','exalts','derived_cards','enlightens','deepening_skills','talents'].some(key=>
   r.details.pve_profile[key].some(q=>matches(q.name_zh)||matches(q.name_en)||q.aliases?.some(matches))))return base;
- const groupMatch=g=>g.entries.some(q=>matches(q.name_zh)||matches(q.name_en));
+ const groupMatch=g=>g.entries.some(q=>matches(q.name_zh)||matches(q.name_en)||q.aliases?.some(matches)||String(q.game_skill_id)===word);
  if(alt.skillGroups.some(groupMatch))return base+'/theophany';
  if(alt.upgradeGroups.some(groupMatch))return base+'/theophany/talents';
  return base
@@ -173,11 +175,15 @@ function navigate(){
  }
  document.title=(active?.name||types[screen])+' · 忘却前夜图鉴';
  nav();document.body.className=active?'detail-screen'+(isDuel(t)?' duel-detail':''):(screen==='pvp'?'book-screen pvp-screen':screen+'-screen');
- if(active)renderDetail(active,parts[2],parts[3]);
+ if(active){
+  if(active.type==='wheel')readWheelRank(active,parts[2],parts[3]);
+  renderDetail(active,parts[2],parts[3])
+ }
  else if(screen==='map')renderMap(parts[1]);
  else renderBrowse(screen);
  window.scrollTo(0,prev&&!active&&screen===context?lastY:0);
  fieldFocus();
+ if(active?.type==='wheel'&&parts[2])wheelRouteFocus(active,parts[2]);
  if(active&&isDuel(t)&&/^skill-\d+$/.test(parts[2]))jumpDuel(parts[2].slice(6),false);
  routeKey=location.hash;
 }
@@ -200,6 +206,9 @@ function starChange(id){
 document.addEventListener('click',event=>{
  const el=event.target.closest('button,a');if(!el)return;
  const d=el.dataset,a=d.action;
+ if(modal.open&&el.matches('.kw-source')&&el.hash===location.hash){closePopup();return}
+ if(d.reference){showReference(el);return}
+ if(d.refBack!=null){backReference();return}
  if(d.star){starChange(d.star);return}
  if(a==='info'){info();return}
  if(a==='arena'){openArenaGuide();return}

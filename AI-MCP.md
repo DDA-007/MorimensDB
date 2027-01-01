@@ -96,6 +96,37 @@ python query.py --id enemy:300c-32-34-300d --section map_encounters
 
 造物和钥令接受 1 至 100 的守密人等级，默认 100，额外界域精通和收集加成均为零。`effect_levels` 保存抽样预览。`--level` 通过本地曲线计算中间等级。配装推荐来自社区，`related` 仅表示资料关联。相位对弈有独立资料范围，可用 `--mode pvp` 筛选。
 
+## 从命轮查到衍生牌与关键词
+
+以[从黑暗到黑暗](https://dda-007.github.io/MorimensDB/#wheel/wheel-0180)为例，先查衍生牌，再沿着 `next_id` 读取下一张。以下命令共用网页的数据。
+
+```powershell
+python query.py "坠入黑夜" --type wheel_card --cost 3
+python query.py --id wheel:wheel-0180 --section derived_cards --level 2
+python query.py --id wheel_card:152247 --section effect --level 2
+python query.py --id wheel_card:152247 --section keywords --level 2
+python query.py --id wheel_card:152243 --section effect --level 2
+python query.py --id wheel:wheel-0076 --section sets
+python query.py --id derived.tawil.memories --section keywords
+```
+
+- `wheel_card` 单独索引 22 张命轮衍生牌，`pve_card` 或 `卡牌` 可同时搜索角色技能和命轮衍生牌。`owner_ids` 标明来源命轮，`card_image` 指向本地牌面。命轮的 `effect` 也包含对应档位的衍生牌。
+- `wheel_card:152247` 对应「坠入黑夜」。它消耗 3 算力，在 E0 至 E3 分别提供 18、22、26、30 点固定狂气。E2 的游戏技能编号为 `152246`。随后依次变为 6 费的「灵性演化」和 9 费的「黑潮重生」。三张牌均有保留、预备 3 和消耗。
+- 主 ID 使用 E0 的编号。`game_ids` 只含一个编号时，四阶共用同一技能。含四个编号时，依次对应 E0 至 E3。读取主 ID 时省略 `level` 会返回所有阶数。传入单独的高阶编号可以定位该阶，显式指定的 `level` 优先。最高档 E3 + 12 传 `15`，卡牌效果沿用 E3。
+- `next_id` 表示下一张变化牌，`transition` 说明变化方式。「倒数时刻」等可能回到第一张。遍历时按 ID 去重，同时读取 `effects` 中的概率和触发条件。
+- `references` 按当前效果把文字映射到本地 ID。对角色、技能、命轮、衍生牌和术语使用 `section=keywords`，可一次展开一层解释。`labels` 是原文，`source_ids` 是出现该用语的技能或档案。技能有多个等级时，按返回的技能 ID 用 `effect` 查询所需等级。`conditions` 保留启灵或人格深化的效果变化。
+- 造物套装与界域可能同名。例如「洞悉」中的「深海」对应 `relic-set-aequor`，可以用命轮的 `sets` 查套装成员与 3 件、6 件加成。神王·图鲁天赋中的「深海」对应 `glossary:realm-aequor`。活动档期加成可由 `wheel_event:` 开头的关联 ID 查询。
+
+```sql
+SELECT name, effect_rank, cost, game_id, effect, next_id
+FROM wheel_card_levels
+WHERE wheel_id = 'wheel:wheel-0180' AND effect_rank = 2
+ORDER BY cost;
+
+SELECT label, target_id FROM keyword_links
+WHERE source_id = 'wheel_card:152247';
+```
+
 ## 牌面与造物套装
 
 ```powershell
@@ -176,7 +207,7 @@ python query.py --id mode:traphase --section seasons
 
 ## 资料库与相位对弈
 
-[全部资料](https://dda-007.github.io/MorimensDB/#all)对应 `--type book` 或 `--type 全部资料`，包含 908 个不同的条目 ID。造物和刻印在条目内保留各版本。[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)对应 `--type pvp` 或 `--type 相位对弈`，包含 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。`--mode pvp` 按适用模式检索，还会命中单张卡牌索引和玩法介绍。
+[全部资料](https://dda-007.github.io/MorimensDB/#all)对应 `--type book` 或 `--type 全部资料`，包含 1,162 个不同的条目 ID。造物和刻印在条目内保留各版本。[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)对应 `--type pvp` 或 `--type 相位对弈`，包含 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。`--mode pvp` 按适用模式检索，还会命中单张卡牌索引和玩法介绍。
 
 ```powershell
 python query.py --type book --limit 5
@@ -230,10 +261,10 @@ python query.py --id wheel:wheel-0003 --section pvp
 | `data/records.jsonl` | 每行一份档案。包含来源、别名、关联、养成、技能与额外的地图同名敌人关联。 |
 | `data/skills.jsonl` | 每行一条技能索引，含 `character_id`、分组、逐级效果和来源。 |
 | `data/pvp_cards.jsonl` | 每行一个对弈技能编号，包含名称、费用、效果、牌面、词条、来源和页面链接。 |
-| `data/field_entries.jsonl` | 按游戏编号索引怪物配置、怪物技能、角色故事、密契单件、共鸣与地图事件，共 4,063 项。 |
+| `data/field_entries.jsonl` | 按游戏编号索引怪物配置、怪物技能、角色故事、密契单件、共鸣、地图事件和命轮衍生牌，共 4,085 项。 |
 | `data/stages.jsonl` | 每行一关。所有布局、节点名、候选敌人和分支已展开。 |
 | `data/maps.json` | 共享地图表。用布局、节点、战斗和敌人编号查表，可另查墙格及基础数值。 |
-| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 4。只读打开即可。 |
+| `data/morimens.sqlite3` | SQLite 快照，`PRAGMA user_version` 为 5。旧快照可运行 `python build.py` 重建。 |
 
 ```sql
 SELECT s.name, e.monster_id, o.name AS action

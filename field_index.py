@@ -1,6 +1,6 @@
 """Derive addressable game entries from the same records used by the local reader."""
 
-KINDS = ("enemy_form", "enemy_skill", "covenant_piece", "story", "resonance", "event")
+KINDS = ("enemy_form", "enemy_skill", "covenant_piece", "story", "resonance", "event", "wheel_card")
 
 
 def moves(form):
@@ -27,6 +27,13 @@ def field_entries(cat, atlas):
                 raise ValueError(f"Repeated game ID {entry['id']}")
             items[entry["id"]] = entry
             return entry
+
+        if row["type"] == "wheel":
+            for card in d.get("derived_cards", []):
+                i = card["game_ids"][0]
+                if card["id"] != f"wheel_card:{i}" or len(card["game_ids"]) not in (1, 4) or len(card["effects"]) != 4:
+                    raise ValueError(f"{key}: invalid E0–E3 card data for {card['name']}")
+                add("wheel_card", i, card, card["name"], "命轮衍生牌", f"/card-{i}")
 
         for story in d.get("stories", []):
             i = story["story_id"]

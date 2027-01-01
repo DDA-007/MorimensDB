@@ -7,9 +7,9 @@
 | 收录 | 使用方式 |
 | --- | --- |
 | 63 名唤醒体 | 81 张立绘、316 篇角色故事、每名角色有 1启、2启、3启及 +1 至 +12 的人格深化。支持按等级查经验、材料、天赋费用、同调率与奖励。神王·图鲁可切换诞临形态。 |
-| 153 枚命轮 | 151 枚可查看强化档位和升级经验。「未送出的花」与「踏过泥泞的玫瑰」为固定效果的纪念命轮。 |
+| 153 枚命轮 | 151 枚可查看强化档位和升级经验。10 枚命轮可直接查看共 22 张衍生牌。「未送出的花」与「踏过泥泞的玫瑰」为固定效果的纪念命轮。 |
 | 338 件造物与 65 个钥令 | 每件造物在列表里只出现一次，共收录 638 个版本。可组合筛选品质、类型、来源、界域和稀有度。星辰篇 16 套造物支持查看 3 件、6 件效果。钥令可按界域与角色头像查找。 |
-| 908 份资料 | 「全部资料」汇总造物、钥令、密契、刻印、怪物、玩法和术语。同一条目的多个版本只计一次。 |
+| 1,162 份资料 | 「全部资料」汇总造物、钥令、密契、刻印、怪物、玩法和术语。同一条目的多个版本只计一次。 |
 | 343 份相位对弈档案 | 60 套唤醒体卡组、141 张命轮、54 张钥令和 88 条对弈词条。可从效果查看规则，也能从词条反查卡牌。 |
 | 386 份怪物档案 | 按战斗区分 515 种配置，可查 1,204 个招式、起手和循环顺序、分支意图及出没关卡。 |
 | 24 套密契 | 切换 144 个部位查看图片、可选主属性、故事和获取关卡。 |
@@ -28,7 +28,9 @@
 - 在[造物](https://dda-007.github.io/MorimensDB/#relic)里点选条件。同一行多选时命中任一项即可，不同行的条件需要同时满足。例如[原初和主宰的黄金造物](https://dda-007.github.io/MorimensDB/#relic?source=星辰篇&tier=金&group=原初&group=主宰)共 12 个。点已选条件可移除，复制地址栏链接可分享当前筛选、排序和页码。
 - [星辰篇](https://dda-007.github.io/MorimensDB/#relic?source=星辰篇)共 112 件造物。图标视图支持悬停预览，卡片和列表可以在同一条目内对照白银与黄金效果。单独选「黄金」只显示黄金效果。搜索「失声唱机+」并按回车可直达强化版。点击「套装一览」可从套装效果反查造物。
 - 造物详情可以按篇章和品质切换版本。展开「对照其他版本」可查看差异，调整守密人等级时，对照效果也会随之更新。
-- 打开[卡拉布的技能](https://dda-007.github.io/MorimensDB/#character/awakener-0060)，点击牌面后可用方向键翻页，再点一次切换原图。已核对独立牌面的 18 条衍生卡使用对应卡图，其余衍生条目沿用角色图。放大[「24」](https://dda-007.github.io/MorimensDB/#character/awakener-0001)的打击、防御、异种共生或纷乱切割，可切换抑郁人格和躁狂人格的两种牌面。
+- 点击卡牌、技能、天赋、启灵或命轮文本中带下划线的词，可以查看对应的状态、卡牌与规则。逐层点开时，左上角的返回键或 Esc 会回到上一层。也可以在[术语](https://dda-007.github.io/MorimensDB/#glossary)中按类别查找 317 条解释。
+- [从黑暗到黑暗](https://dda-007.github.io/MorimensDB/#wheel/wheel-0180)在探索开始时生成[坠入黑夜](https://dda-007.github.io/MorimensDB/#wheel/wheel-0180/card-152247)，打出后依次变成「灵性演化」与「黑潮重生」。切换强化档位可查看当阶效果。在命轮页输入衍生牌名或技能编号，按回车可定位到这张牌。
+- 打开[卡拉布的技能](https://dda-007.github.io/MorimensDB/#character/awakener-0060)，点击牌面后可用方向键翻页，再点一次切换原图。40 条角色衍生卡使用已核对的专用牌面，其余沿用所属角色的卡图。放大[「24」](https://dda-007.github.io/MorimensDB/#character/awakener-0001)的打击、防御、异种共生或纷乱切割，可切换抑郁人格和躁狂人格的两种牌面。
 - 打开[第一禁区·癫狂](https://dda-007.github.io/MorimensDB/#map/153490)，点击初始造物「失声唱机+」查看凋亡套装加成。进入[造物详情](https://dda-007.github.io/MorimensDB/#relic/relic-0220/relic-variant-0360)可以继续查看同套成员。
 - 试试[第 76 期第三禁区的起始位置](https://dda-007.github.io/MorimensDB/#map/153394?layout=1&x=3&y=6)。同一格的多个候选都会列出，地址栏保留布局、位置或分支。
 - 在[相位对弈](https://dda-007.github.io/MorimensDB/#pvp)按定位、界域或算力筛选。搜索「迷宫陷阱」可定位到阿格里帕的技能。点击[无知供奉](https://dda-007.github.io/MorimensDB/#pvp_kit/caraboo/skill-145975)中的「嘲讽」可查看规则。打开[赐福](https://dda-007.github.io/MorimensDB/#pvp_state/146154)可反查 6 张相关卡牌。
@@ -50,6 +52,9 @@ Python 3.10 或更高版本即可重建 SQLite、JSON 与 JSONL，不需要数�
 ```sh
 python -B -X utf8 build.py
 python query.py "神王图鲁" --type character
+python query.py "坠入黑夜" --type wheel_card
+python query.py --id wheel:wheel-0180 --section derived_cards --level 2
+python query.py --id wheel_card:152247 --section keywords
 python query.py --type 全部资料 --limit 5
 python query.py --type pvp_card --cost X
 python query.py --id character:awakener-0063 --section dimensional_image
@@ -66,6 +71,9 @@ python query.py --type stage --event-id 151241
 详见 [CLI、SQL 和只读 MCP 接口](AI-MCP.md)。网站采用静态文件和相对路径，可直接部署在项目子目录。修改数据、脚本或样式后，运行 `python -B -X utf8 build.py --refresh-assets` 同步本地 AI 数据和 `index.html` 引用的文件版本。修改独立播放页的脚本或样式后，运行 `python viewer/build_frame.py` 重建播放页。
 
 ## 数据范围与校订
+
+- 技能名、状态说明、命轮衍生牌及其阶数按本地游戏配置核对。卡牌编号与角色、命轮的关联保留在结构化数据中。按上下文区分同名卡牌、界域和造物套装，属性加成依赖角色配置时展示计算规则。
+- [诞临·图鲁](https://dda-007.github.io/MorimensDB/#character/awakener-0063/theophany)的星象分别为「灾星」「垣星」「蕴星」。旧译名仍可检索。七张法则以记忆铭文支付费用。
 
 - [神王·图鲁的天赋](https://dda-007.github.io/MorimensDB/#character/awakener-0063/talents)按形态呈现「王权神授」。[诞临权能](https://dda-007.github.io/MorimensDB/#character/awakener-0063/theophany/talents)可分别查看五项效果。点击「永黯之地」中的[深海](https://dda-007.github.io/MorimensDB/#glossary/realm-aequor)或[晦瞑·深海](https://dda-007.github.io/MorimensDB/#glossary/realm-aequor-advanced)，可在两种界域规则间切换。名称沿用游戏中文，兼容[维基角色页](https://morimens.huijiwiki.com/wiki/神王·图鲁)所用的「晦暝」写法。
 - 以 2027-01-01 的国际服资料为准，保留已开放过的历史关卡。网页和本地 AI 使用同一份筛选结果，不收录未来排期、测试关、未开放的调查及支线癫狂、尖塔占位关卡。融灾、幻梦深潜与记忆回廊按各自的规则保留癫狂难度。
